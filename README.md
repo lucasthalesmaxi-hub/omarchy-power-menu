@@ -15,9 +15,12 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 
 - **Suspend** is hidden when you've turned suspend off in Omarchy.
 - **Hibernate** only shows when hibernation is set up (`omarchy-hibernation-available`).
+- Both stay hidden (and cannot be picked, not even by number key) until the availability check has finished; it re-runs every time the menu opens.
 - **Logout**, **Reboot** and **Shutdown** ask for confirmation first. In the
   dialog, `Left`/`Right`/`Tab` switch buttons, `Enter` picks the highlighted
-  one (the action itself is highlighted by default) and `Esc` cancels.
+  one (Cancel is highlighted by default, so the action needs a deliberate move)
+  and `Esc` cancels. Held or auto-repeating keys, and an Enter pressed within a
+  moment of the dialog opening, are ignored: confirm with a fresh key press.
 - Keyboard: the first arrow, `j`/`k` or `Enter` press only shows the cursor.
   After that, arrows or `j`/`k` move, `Enter` selects and `Esc` closes.
   `Tab` switches to the next bar panel.
@@ -27,7 +30,13 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
   above.
 - The button allows only one instance on the bar.
 
-**Compatibility:** works with Omarchy 4.5 (checked on 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on a 4.5 bar; this plugin has no automated tests).
+**Compatibility:** works with Omarchy 4.5 (checked on 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on a 4.5 bar; static and stubbed-shell tests: `python3 -B tests/test_panel.py`).
+
+## What's new in 1.2.2
+
+The confirmation dialog now starts on Cancel and ignores key auto-repeat and the Enter that opened it, so holding Enter can no longer log out, reboot or shut down.
+Lock now checks the shell's real lock state (`omarchy-shell lock isLocked`) because `omarchy-system-lock` exits 0 even when the lock request failed; a lock that did not take raises the failure notification.
+Suspend and Hibernate stay hidden until the availability check has finished, and it re-runs on every open.
 
 ## What's new in 1.2.1
 
@@ -56,7 +65,7 @@ Also listed in the Omarchy plugin marketplace (https://plugins.omarchy.org): sea
 
 Logout, reboot, shutdown and the others run detached, so the panel closes right away. When the
 command fails you now get a critical desktop notification ("Logout failed"), if `notify-send` is
-installed.
+installed. For Lock, "fails" includes the screen not actually being locked after about 3 seconds.
 
 ## Remove
 

@@ -24,9 +24,16 @@ Panel {
       + "; else omarchy system " + action + "; fi"
   }
 
+  // omarchy-system-lock returns success even when the lock IPC to the shell failed (it
+  // discards the reply and carries on with its cleanup), so a zero exit proves nothing.
+  // Run it, then ask the shell for the real state (`omarchy-shell lock isLocked` is a
+  // read-only query) and fail unless it reports "true" within about 3 seconds. A subshell
+  // keeps `exit` from skipping the failure notification.
+  readonly property string lockCommand: "( omarchy-system-lock || exit 1; for i in $(seq 20); do [ \"$(omarchy-shell lock isLocked 2>/dev/null)\" = true ] && exit 0; sleep 0.15; done; exit 1 )"
+
   // Same commands and availability checks as the built-in Omarchy menu.
   readonly property var allActions: [
-    { key: "lock",      icon: "󰌾",  label: "Lock",      command: "omarchy-system-lock",     confirm: false },
+    { key: "lock",      icon: "󰌾",  label: "Lock",      command: lockCommand,                confirm: false },
     { key: "logout",    icon: "󰍃", label: "Logout",    command: systemCommand("logout"),   confirm: true },
     { key: "suspend",   icon: "󰒲", label: "Suspend",   command: "systemctl suspend",       confirm: false },
     { key: "hibernate", icon: "󰤁", label: "Hibernate", command: "systemctl hibernate",     confirm: false },
@@ -34,15 +41,22 @@ Panel {
     { key: "shutdown",  icon: "󰐥", label: "Shutdown",  command: systemCommand("shutdown"), confirm: true }
   ]
 
-  property bool suspendAvailable: true
+  // Suspend and Hibernate stay hidden (so unselectable) until the probe below has answered.
+  property bool probeDone: false
+  property bool reprobe: false
+  property bool suspendAvailable: false
   property bool hibernateAvailable: false
   property string uptimeText: ""
 
   readonly property var actions: allActions.filter(function(a) {
-    if (a.key === "suspend") return suspendAvailable
-    if (a.key === "hibernate") return hibernateAvailable
+    if (a.key === "suspend") return probeDone && suspendAvailable
+    if (a.key === "hibernate") return probeDone && hibernateAvailable
     return true
   })
+
+  // Fresh-press guard for the confirmation dialog: the Enter that opened it may still be
+  // held (auto-repeating), and must not confirm.
+  property bool confirmArmed: false
 
   property int selectedIndex: 0
   property bool cursorActive: false
@@ -52,11 +66,13 @@ Panel {
   readonly property string fontFamily: root.bar ? root.bar.fontFamily : ""
 
   function refresh() {
-    if (!probe.running) probe.running = true
+    probeDone = false
+    if (probe.running) reprobe = true   // an in-flight probe may predate a settings change
+    else probe.running = true
   }
 
   function trigger(action) {
-    if (!action) return
+    if (!action || root.actions.indexOf(action) < 0) return
     if (action.confirm && root.confirmDestructive) {
       root.pendingAction = action
       return
@@ -97,10 +113,14 @@ Panel {
 
   onPendingActionChanged: {
     if (pendingAction) {
-      confirm.selectedIndex = 1
+      confirm.selectedIndex = 0   // Cancel; never preselect the destructive button
+      root.confirmArmed = false
+      armTimer.restart()
       // After the dialog is visible: focus on an item that is still hidden does nothing.
       Qt.callLater(function() { confirmKeys.forceActiveFocus() })
     } else {
+      armTimer.stop()
+      root.confirmArmed = false
       keyCatcher.forceActiveFocus()
     }
   }
@@ -111,16 +131,32 @@ Panel {
       "s=1; command -v omarchy-toggle-enabled >/dev/null && omarchy-toggle-enabled suspend-off && s=0; " +
       "h=0; command -v omarchy-hibernation-available >/dev/null && omarchy-hibernation-available && h=1; " +
       "echo \"$s $h\"; uptime -p 2>/dev/null | sed 's/^up //'"]
+    onExited: function(exitCode, exitStatus) {
+      if (root.reprobe) {
+        root.reprobe = false
+        probe.running = true
+      }
+    }
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        if (root.reprobe) return   // stale; the rerun in onExited will answer
         const lines = text.trim().split("\n")
-        const flags = (lines[0] || "1 0").split(" ")
-        root.suspendAvailable = flags[0] === "1"
-        root.hibernateAvailable = flags[1] === "1"
+        const flags = (lines[0] || "").split(" ")
+        const ok = flags.length === 2 && /^[01]$/.test(flags[0]) && /^[01]$/.test(flags[1])
+        root.suspendAvailable = ok && flags[0] === "1"
+        root.hibernateAvailable = ok && flags[1] === "1"
         root.uptimeText = lines[1] || ""
+        root.probeDone = ok
       }
     }
+  }
+
+  // The confirmation accepts Enter only after this short delay, and never on auto-repeat.
+  Timer {
+    id: armTimer
+    interval: 300
+    onTriggered: root.confirmArmed = true
   }
 
   Component.onCompleted: refresh()
@@ -359,7 +395,13 @@ Panel {
         id: confirmKeys
         anchors.fill: parent
         visible: confirm.opened
-        Keys.onPressed: function(event) { event.accepted = confirm.handleKey(event) }
+        Keys.onPressed: function(event) {
+          // Held keys repeat: never act on a repeat, and ignore Enter until the dialog is armed.
+          if (event.isAutoRepeat) { event.accepted = true; return }
+          const isEnter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+          if (isEnter && !root.confirmArmed) { event.accepted = true; return }
+          event.accepted = confirm.handleKey(event)
+        }
 
         ConfirmDialog {
           id: confirm
