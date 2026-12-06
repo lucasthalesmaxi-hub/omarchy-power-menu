@@ -3,12 +3,18 @@ import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 Panel {
   id: root
   moduleName: "blackcode.power-menu"
   ipcTarget: "blackcode.power-menu"
   manageIpc: true
+
+  Commons.Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
+  }
 
   // Settings (shell.json → bar layout entry):
   //   "confirm": false   skip the confirmation for logout / reboot / shutdown
@@ -33,12 +39,12 @@ Panel {
 
   // Same commands and availability checks as the built-in Omarchy menu.
   readonly property var allActions: [
-    { key: "lock",      icon: "󰌾",  label: "Lock",      command: lockCommand,                confirm: false },
-    { key: "logout",    icon: "󰍃", label: "Logout",    command: systemCommand("logout"),   confirm: true },
-    { key: "suspend",   icon: "󰒲", label: "Suspend",   command: "systemctl suspend",       confirm: false },
-    { key: "hibernate", icon: "󰤁", label: "Hibernate", command: "systemctl hibernate",     confirm: false },
-    { key: "reboot",    icon: "󰜉", label: "Reboot",    command: systemCommand("reboot"),   confirm: true },
-    { key: "shutdown",  icon: "󰐥", label: "Shutdown",  command: systemCommand("shutdown"), confirm: true }
+    { key: "lock",      icon: "󰌾",  label: strings.t("action.lock"),      command: lockCommand,                confirm: false },
+    { key: "logout",    icon: "󰍃", label: strings.t("action.logout"),    command: systemCommand("logout"),   confirm: true },
+    { key: "suspend",   icon: "󰒲", label: strings.t("action.suspend"),   command: "systemctl suspend",       confirm: false },
+    { key: "hibernate", icon: "󰤁", label: strings.t("action.hibernate"), command: "systemctl hibernate",     confirm: false },
+    { key: "reboot",    icon: "󰜉", label: strings.t("action.reboot"),    command: systemCommand("reboot"),   confirm: true },
+    { key: "shutdown",  icon: "󰐥", label: strings.t("action.shutdown"),  command: systemCommand("shutdown"), confirm: true }
   ]
 
   // Suspend and Hibernate stay hidden (so unselectable) until the probe below has answered.
@@ -46,7 +52,22 @@ Panel {
   property bool reprobe: false
   property bool suspendAvailable: false
   property bool hibernateAvailable: false
-  property string uptimeText: ""
+  property int uptimeSeconds: -1
+  readonly property string uptimeText: formatUptime(uptimeSeconds)
+
+  function formatUptime(seconds) {
+    if (seconds < 0) return ""
+    const totalMinutes = Math.floor(seconds / 60)
+    if (totalMinutes <= 0) return strings.t("uptime.zeroMinutes")
+    const days = Math.floor(totalMinutes / 1440)
+    const hours = Math.floor((totalMinutes % 1440) / 60)
+    const minutes = totalMinutes % 60
+    const parts = []
+    if (days > 0) parts.push(strings.tn("uptime.day", days).arg(Commons.I18n.formatNumber(days)))
+    if (hours > 0) parts.push(strings.tn("uptime.hour", hours).arg(Commons.I18n.formatNumber(hours)))
+    if (minutes > 0) parts.push(strings.tn("uptime.minute", minutes).arg(Commons.I18n.formatNumber(minutes)))
+    return parts.join(", ")
+  }
 
   readonly property var actions: allActions.filter(function(a) {
     if (a.key === "suspend") return probeDone && suspendAvailable
@@ -62,7 +83,7 @@ Panel {
   property bool cursorActive: false
   property var pendingAction: null
 
-  readonly property color fg: root.bar ? root.bar.foreground : Color.foreground
+  readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: root.bar ? root.bar.fontFamily : ""
 
   function refresh() {
@@ -88,10 +109,11 @@ Panel {
 
   // Actions run detached (a logout or shutdown must outlive the shell), so there is no exit
   // status to read here. Instead the command itself raises a notification when it fails,
-  // and the panel does not just close and leave you guessing. Labels are fixed strings.
+  // and the panel does not just close and leave you guessing.
   function withFailureNotice(action) {
     return "{ " + action.command + "; } || { command -v notify-send >/dev/null 2>&1 && notify-send -u critical "
-      + "'Power menu' '" + action.label + " failed'; }"
+      + Util.shellQuote(strings.t("notify.title")) + " "
+      + Util.shellQuote(strings.t("notify.failed").arg(action.label)) + "; }"
   }
 
   function moveCursor(dy) {
@@ -130,7 +152,7 @@ Panel {
     command: ["bash", "-c",
       "s=1; command -v omarchy-toggle-enabled >/dev/null && omarchy-toggle-enabled suspend-off && s=0; " +
       "h=0; command -v omarchy-hibernation-available >/dev/null && omarchy-hibernation-available && h=1; " +
-      "echo \"$s $h\"; uptime -p 2>/dev/null | sed 's/^up //'"]
+      "echo \"$s $h\"; awk '{print int($1)}' /proc/uptime 2>/dev/null"]
     onExited: function(exitCode, exitStatus) {
       if (root.reprobe) {
         root.reprobe = false
@@ -146,7 +168,8 @@ Panel {
         const ok = flags.length === 2 && /^[01]$/.test(flags[0]) && /^[01]$/.test(flags[1])
         root.suspendAvailable = ok && flags[0] === "1"
         root.hibernateAvailable = ok && flags[1] === "1"
-        root.uptimeText = lines[1] || ""
+        const parsedSeconds = parseInt(lines[1] || "", 10)
+        root.uptimeSeconds = !isNaN(parsedSeconds) && parsedSeconds >= 0 ? parsedSeconds : -1
         root.probeDone = ok
       }
     }
@@ -222,7 +245,7 @@ Panel {
       }
     }
     slotSize: Style.bar.statusSlot
-    tooltipText: "Power"
+    tooltipText: strings.t("panel.title")
     onPressed: function(b) { root.toggle() }
   }
 
@@ -292,7 +315,7 @@ Panel {
 
             Text {
               textFormat: Text.PlainText
-              text: "Power"
+              text: strings.t("panel.title")
               color: root.fg
               font.family: root.fontFamily
               font.pixelSize: Style.font.title
@@ -304,7 +327,7 @@ Panel {
             Text {
               textFormat: Text.PlainText
               visible: text !== ""
-              text: root.uptimeText !== "" ? "UP " + root.uptimeText.toUpperCase() : ""
+              text: root.uptimeText !== "" ? strings.t("panel.uptime").arg(root.uptimeText).toUpperCase() : ""
               color: Qt.darker(root.fg, 1.4)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
@@ -337,7 +360,7 @@ Panel {
               height: Math.max(rowIcon.implicitHeight, rowLabel.implicitHeight) + Style.space(14)
               hasCursor: root.cursorActive && root.selectedIndex === index
               foreground: root.fg
-              accent: destructive ? Color.urgent : Color.accent
+              accent: destructive ? Commons.Color.urgent : Commons.Color.accent
 
               Text {
                 id: rowIcon
@@ -347,7 +370,7 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Style.space(22)
                 text: row.modelData.icon
-                color: row.hasCursor && row.destructive ? Color.urgent : root.fg
+                color: row.hasCursor && row.destructive ? Commons.Color.urgent : root.fg
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.iconLarge
               }
@@ -359,7 +382,7 @@ Panel {
                 anchors.leftMargin: Style.space(10)
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.modelData.label
-                color: row.hasCursor && row.destructive ? Color.urgent : root.fg
+                color: row.hasCursor && row.destructive ? Commons.Color.urgent : root.fg
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -383,7 +406,11 @@ Panel {
                   root.cursorActive = true
                   root.selectedIndex = row.index
                 }
-                onClicked: root.trigger(row.modelData)
+                // Select from `actions` by position instead of using the
+                // delegate's modelData: a JS array used as a Repeater model
+                // hands each delegate its own copy of the item, so identity
+                // against root.actions fails and trigger() rejects the click.
+                onClicked: root.trigger(root.actions[row.index])
               }
             }
           }
@@ -407,8 +434,8 @@ Panel {
           id: confirm
           anchors.fill: parent
           opened: root.pendingAction !== null
-          message: root.pendingAction ? root.pendingAction.label + " now?" : ""
-          confirmText: root.pendingAction ? root.pendingAction.label : "Confirm"
+          message: root.pendingAction ? strings.t("confirm.message").arg(root.pendingAction.label) : ""
+          confirmText: root.pendingAction ? root.pendingAction.label : strings.t("confirm.fallback")
           foreground: root.fg
           fontFamily: root.fontFamily
           onCanceled: root.pendingAction = null

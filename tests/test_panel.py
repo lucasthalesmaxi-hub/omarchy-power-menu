@@ -3,7 +3,7 @@
 Run: python3 -B tests/test_panel.py   (never locks, suspends or reboots: the lock
 command is run against stub omarchy-system-lock / omarchy-shell scripts on PATH.)
 """
-import os, re, stat, subprocess, sys, tempfile, unittest
+import json, os, re, stat, subprocess, sys, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 QML = open(os.path.join(ROOT, "Panel.qml"), encoding="utf-8").read()
@@ -74,6 +74,44 @@ class Availability(unittest.TestCase):
 
     def test_trigger_rejects_hidden_actions(self):
         self.assertIn("root.actions.indexOf(action) < 0", QML)
+
+
+
+class Translations(unittest.TestCase):
+    def load_catalog(self, code):
+        path = os.path.join(ROOT, "i18n", f"{code}.json")
+        self.assertTrue(os.path.isfile(path), f"missing {path}")
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_pt_br_matches_english_keys(self):
+        en = self.load_catalog("en")
+        pt_br = self.load_catalog("pt-BR")
+        self.assertEqual(set(pt_br.keys()), set(en.keys()))
+        for key, value in pt_br.items():
+            if isinstance(value, dict):
+                self.assertIn("one", value, key)
+                self.assertIn("other", value, key)
+                self.assertTrue(value["one"] and value["other"], key)
+            else:
+                self.assertIsInstance(value, str, key)
+                self.assertTrue(value, key)
+
+    def test_panel_uses_translations_and_safe_shell_quoting(self):
+        self.assertIn('Commons.Translations', QML)
+        self.assertIn('Qt.resolvedUrl("i18n")', QML)
+        self.assertIn('Util.shellQuote', QML)
+        for key in self.load_catalog("en"):
+            self.assertIn(f'"{key}"', QML)
+
+
+class MouseRows(unittest.TestCase):
+    # A JS array used as a Repeater model hands each delegate its own copy of
+    # the item, so identity against root.actions fails and trigger()'s guard
+    # rejected every click. Rows must select by position instead.
+    def test_row_click_selects_by_index(self):
+        self.assertIn("onClicked: root.trigger(root.actions[row.index])", QML)
+        self.assertNotIn("root.trigger(row.modelData)", QML)
 
 
 if __name__ == "__main__":
