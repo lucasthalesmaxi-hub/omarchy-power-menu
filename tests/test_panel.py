@@ -88,21 +88,43 @@ class Translations(unittest.TestCase):
         en = self.load_catalog("en")
         pt_br = self.load_catalog("pt-BR")
         self.assertEqual(set(pt_br.keys()), set(en.keys()))
-        for key, value in pt_br.items():
-            if isinstance(value, dict):
-                self.assertIn("one", value, key)
-                self.assertIn("other", value, key)
-                self.assertTrue(value["one"] and value["other"], key)
+        for key, english_value in en.items():
+            value = pt_br[key]
+            # A plural entry flattened to a string would still be accepted by
+            # a loose check, but `strings.tn` would no longer find its forms.
+            self.assertIs(type(value), type(english_value), key)
+            if isinstance(english_value, dict):
+                self.assertEqual(set(value), set(english_value), key)
+                for form, text in value.items():
+                    self.assertIsInstance(text, str, f"{key}.{form}")
+                    self.assertTrue(text, f"{key}.{form}")
             else:
                 self.assertIsInstance(value, str, key)
                 self.assertTrue(value, key)
 
-    def test_panel_uses_translations_and_safe_shell_quoting(self):
+    def test_panel_uses_each_translation_for_its_field(self):
+        # A key appearing somewhere in Panel.qml is not enough: the title must
+        # bind the title key, each action its own label, and so on.
+        self.assertIn('tooltipText: strings.t("panel.title")', QML)
+        self.assertIn('text: strings.t("panel.title")', QML)
+        self.assertIn('strings.t("panel.uptime").arg(root.uptimeText)', QML)
+        self.assertIn('strings.t("uptime.zeroMinutes")', QML)
+        for unit in ("day", "hour", "minute"):
+            self.assertIn(f'strings.tn("uptime.{unit}", {unit}s)', QML)
+        for action in ("lock", "logout", "suspend", "hibernate", "reboot", "shutdown"):
+            self.assertRegex(
+                QML, rf'key: "{action}".*?label: strings\.t\("action\.{action}"\)')
+        self.assertIn('strings.t("confirm.message").arg(root.pendingAction.label)', QML)
+        self.assertIn('strings.t("confirm.fallback")', QML)
+
+    def test_notification_quotes_both_arguments(self):
         self.assertIn('Commons.Translations', QML)
         self.assertIn('Qt.resolvedUrl("i18n")', QML)
-        self.assertIn('Util.shellQuote', QML)
-        for key in self.load_catalog("en"):
-            self.assertIn(f'"{key}"', QML)
+        # Each translated argument needs its own shellQuote call: quoting only
+        # the title must not satisfy the test for the message.
+        self.assertIn('Util.shellQuote(strings.t("notify.title"))', QML)
+        self.assertIn(
+            'Util.shellQuote(strings.t("notify.failed").arg(action.label))', QML)
 
 
 class MouseRows(unittest.TestCase):
