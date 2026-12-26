@@ -32,8 +32,8 @@ Panel {
   }
   readonly property int confirmArmDelay: {
     const value = setting("armDelayMs", 300)
-    if (typeof value !== "number" || !isFinite(value) || value < 0) return 300
-    return Math.min(5000, Math.round(value))
+    if (typeof value !== "number" || !isFinite(value)) return 300
+    return Math.max(0, Math.min(5000, Math.round(value)))
   }
 
   // Omarchy 4.5 replaced omarchy-system-logout/reboot/shutdown with `omarchy system <action>`

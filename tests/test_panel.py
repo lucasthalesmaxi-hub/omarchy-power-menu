@@ -240,7 +240,7 @@ class ConfirmationConfig(unittest.TestCase):
 
     def test_arm_delay_defaults_clamps_and_drives_timer(self):
         self.assertIn('setting("armDelayMs", 300)', QML)
-        self.assertIn("Math.min(5000, Math.round(value))", QML)
+        self.assertIn("Math.max(0, Math.min(5000, Math.round(value)))", QML)
         self.assertIn("interval: root.confirmArmDelay", QML)
 
 
