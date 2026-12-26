@@ -1,18 +1,41 @@
-"""Static and stubbed-shell tests for Panel.qml (no QML runtime is available).
+"""Static, stubbed-shell and generated-command tests for Panel.qml.
 
-Run: python3 -B tests/test_panel.py   (never locks, suspends or reboots: the lock
-command is run against stub omarchy-system-lock / omarchy-shell scripts on PATH.)
+Run: python3 -B tests/test_panel.py   (never locks, suspends or reboots: every
+command runs against stub omarchy-* / systemctl / notify-send scripts on PATH.)
 """
-import json, os, re, stat, subprocess, sys, tempfile, unittest
+import json, os, re, shlex, stat, subprocess, sys, tempfile, unittest
+from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 QML = open(os.path.join(ROOT, "Panel.qml"), encoding="utf-8").read()
+
+
+def write_stub(directory, name, body):
+    path = os.path.join(directory, name)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("#!/bin/bash\n" + body + "\n")
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+    return path
 
 
 def lock_command():
     m = re.search(r'property string lockCommand: "(.*)"\n', QML)
     assert m, "lockCommand not found"
     return m.group(1).replace('\\"', '"')
+
+
+def function_expr(name):
+    """Return the QML function's return expression (string concatenation only)."""
+    m = re.search(r"function\s+" + re.escape(name) + r"\s*\([^)]*\)\s*\{\s*return\s+(.*?)\n  \}",
+                  QML, re.S)
+    assert m, name + " not found"
+    return m.group(1)
+
+
+def probe_command():
+    m = re.search(r"id: probe\s*\n\s*command: (\[.*?\])\s*\n\s*onExited:", QML, re.S)
+    assert m, "probe command not found"
+    return eval(m.group(1), {"__builtins__": {}})
 
 
 def run_lock(lock_exit, state_replies):
@@ -49,6 +72,134 @@ class LockCommand(unittest.TestCase):
     def test_lock_action_uses_verified_command(self):
         self.assertRegex(QML, r'key: "lock".*command: lockCommand')
         self.assertNotIn('command: "omarchy-system-lock"', QML)
+
+
+def run_system_command(action, stubs, extra_env=None):
+    expr = function_expr("systemCommand")
+    command = eval("(" + expr + ")", {"__builtins__": {}}, {"action": action})
+    with tempfile.TemporaryDirectory() as d:
+        for name, body in stubs.items():
+            write_stub(d, name, body)
+        marker = os.path.join(d, "called")
+        env = dict(os.environ, PATH=d + ":/usr/bin:/bin", MARKER=marker)
+        env.update(extra_env or {})
+        result = subprocess.run(["bash", "-c", command], env=env, timeout=10)
+        if os.path.exists(marker):
+            with open(marker, encoding="utf-8") as f:
+                called = f.read()
+        else:
+            called = ""
+        return result.returncode, called
+
+
+class SystemCommandBehavior(unittest.TestCase):
+    OLD = 'printf "%s" "old" > "$MARKER"; exit "${STUB_EXIT:-0}"'
+    NEW = 'printf "new %s" "$*" > "$MARKER"; exit "${STUB_EXIT:-0}"'
+
+    def test_uses_old_wrapper_when_present(self):
+        self.assertEqual(run_system_command("logout", {"omarchy-system-logout": self.OLD,
+                                                       "omarchy": self.NEW}), (0, "old"))
+
+    def test_falls_back_to_omarchy_system_for_each_action(self):
+        for action in ("logout", "reboot", "shutdown"):
+            with self.subTest(action=action):
+                code, called = run_system_command(action, {"omarchy": self.NEW})
+                self.assertEqual((code, called), (0, f"new system {action}"))
+
+    def test_failure_exit_code_is_preserved(self):
+        code, called = run_system_command(
+            "shutdown",
+            {"omarchy-system-shutdown": self.OLD, "omarchy": self.NEW},
+            {"STUB_EXIT": "7"})
+        self.assertEqual((code, called), (7, "old"))
+
+
+def run_probe(extra_env=None):
+    with tempfile.TemporaryDirectory() as d:
+        write_stub(d, "omarchy-sleep-disabled", 'exit "${STUB_SLEEP_DISABLED:-1}"')
+        write_stub(d, "omarchy-toggle-enabled", 'exit "${STUB_SUSPEND_OFF:-1}"')
+        write_stub(d, "omarchy-hibernation-available", 'exit "${STUB_HIBERNATE:-0}"')
+        env = dict(os.environ, PATH=d + ":/usr/bin:/bin")
+        env.update(extra_env or {})
+        result = subprocess.run(probe_command(), env=env, capture_output=True,
+                                text=True, timeout=10)
+        lines = result.stdout.strip().splitlines()
+        flags = lines[0].split(" ") if lines else []
+        seconds = int(lines[1]) if len(lines) > 1 else -1
+        return result.returncode, flags, seconds
+
+
+class ProbeBehavior(unittest.TestCase):
+    def test_all_available(self):
+        code, flags, seconds = run_probe()
+        self.assertEqual(code, 0)
+        self.assertEqual(flags, ["1", "1"])
+        self.assertGreaterEqual(seconds, 0)
+
+    def test_sleep_disabled_hides_suspend_and_hibernate(self):
+        code, flags, _ = run_probe({"STUB_SLEEP_DISABLED": "0"})
+        self.assertEqual((code, flags), (0, ["0", "0"]))
+
+    def test_suspend_toggle_hides_only_suspend(self):
+        code, flags, _ = run_probe({"STUB_SUSPEND_OFF": "0"})
+        self.assertEqual((code, flags), (0, ["0", "1"]))
+
+    def test_hibernation_unavailable_hides_only_hibernate(self):
+        code, flags, _ = run_probe({"STUB_HIBERNATE": "1"})
+        self.assertEqual((code, flags), (0, ["1", "0"]))
+
+
+class Template(str):
+    def arg(self, value):
+        return str.replace(self, "%1", str(value))
+
+
+class Strings:
+    def __init__(self, catalogs):
+        self.catalogs = catalogs
+
+    def t(self, key):
+        return Template(self.catalogs["en"][key])
+
+
+class FailureNoticeBehavior(unittest.TestCase):
+    def command_for(self, command, label):
+        expr = function_expr("withFailureNotice")
+        with open(os.path.join(ROOT, "i18n", "en.json"), encoding="utf-8") as f:
+            catalogs = {"en": json.load(f)}
+        action = SimpleNamespace(command=command, label=label)
+        context = {
+            "action": action,
+            "strings": Strings(catalogs),
+            "Util": SimpleNamespace(shellQuote=shlex.quote),
+        }
+        return eval("(" + expr + ")", {"__builtins__": {}}, context)
+
+    def test_failure_quotes_and_preserves_arguments(self):
+        with tempfile.TemporaryDirectory() as d:
+            marker = os.path.join(d, "notify")
+            write_stub(d, "notify-send",
+                       'for a in "$@"; do printf "%s\\0" "$a"; done > "$MARKER"')
+            pwned = os.path.join(d, "pwned")
+            label = "O'Reilly \"quoted\" $HOME; touch " + pwned
+            env = dict(os.environ, PATH=d + ":/usr/bin:/bin", MARKER=marker)
+            result = subprocess.run(["bash", "-c", self.command_for("false", label)],
+                                    env=env, timeout=10)
+            self.assertEqual(result.returncode, 0)
+            with open(marker, encoding="utf-8") as f:
+                args = f.read().split("\0")[:-1]
+            self.assertEqual(args, ["-u", "critical", "Power menu", label + " failed"])
+            self.assertFalse(os.path.exists(pwned))
+
+    def test_success_does_not_notify(self):
+        with tempfile.TemporaryDirectory() as d:
+            marker = os.path.join(d, "notify")
+            write_stub(d, "notify-send", 'printf "called" > "$MARKER"')
+            env = dict(os.environ, PATH=d + ":/usr/bin:/bin", MARKER=marker)
+            result = subprocess.run(["bash", "-c", self.command_for("true", "Logout")],
+                                    env=env, timeout=10)
+            self.assertEqual(result.returncode, 0)
+            self.assertFalse(os.path.exists(marker))
 
 
 class Confirmation(unittest.TestCase):
@@ -125,6 +276,20 @@ class DisabledActions(unittest.TestCase):
         self.assertIn(
             """omarchy bar set blackcode.power-menu disabledActions '["hibernate", "shutdown"]' --json""",
             readme)
+
+
+class Manifest(unittest.TestCase):
+    def test_manifest_matches_qml_and_entry_files(self):
+        with open(os.path.join(ROOT, "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        self.assertEqual(manifest["schemaVersion"], 1)
+        self.assertEqual(manifest["id"], "blackcode.power-menu")
+        self.assertEqual(manifest["entryPoints"]["barWidget"], "Panel.qml")
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, manifest["entryPoints"]["barWidget"])))
+        self.assertIn("bar-widget", manifest["kinds"])
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "LICENSE")))
+        self.assertIn('moduleName: "blackcode.power-menu"', QML)
+        self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+$")
 
 
 class Release(unittest.TestCase):
