@@ -1,0 +1,22 @@
+{
+  "panel.title": "Energía",
+  "panel.uptime": "ACTIVO %1",
+  "panel.shortcuts": "↑↓ mover · Enter elegir · %1 acciones · Esc cerrar",
+  "panel.shortcutsNone": "↑↓ mover · Enter elegir · Esc cerrar",
+  "panel.accessible": "Menú de energía: bloquear, cerrar sesión, suspender, hibernar, reiniciar o apagar.",
+  "uptime.day": { "one": "%1 día", "other": "%1 días" },
+  "uptime.hour": { "one": "%1 hora", "other": "%1 horas" },
+  "uptime.minute": { "one": "%1 minuto", "other": "%1 minutos" },
+  "uptime.zeroMinutes": "0 minutos",
+  "action.lock": "Bloquear",
+  "action.logout": "Cerrar sesión",
+  "action.suspend": "Suspender",
+  "action.hibernate": "Hibernar",
+  "action.reboot": "Reiniciar",
+  "action.shutdown": "Apagar",
+  "action.shortcut": "Atajo: %1",
+  "confirm.message": "¿%1 ahora?",
+  "confirm.fallback": "Confirmar",
+  "notify.title": "Menú de energía",
+  "notify.failed": "Error al %1"
+}

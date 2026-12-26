@@ -231,8 +231,37 @@ class UptimeRefresh(unittest.TestCase):
         body = m.group(1)
         self.assertIn("interval: 60000", body)
         self.assertIn("repeat: true", body)
-        self.assertIn("running: root.opened", body)
+        self.assertIn("running: root.opened && root.showUptime", body)
         self.assertIn("if (!uptimeProbe.running) uptimeProbe.running = true", body)
+
+
+class UiVisibilitySettings(unittest.TestCase):
+    def test_bool_setting_normalization(self):
+        bool_fn = extract_qml_function("boolSetting")
+        js = f"""
+        {bool_fn}
+        console.log(JSON.stringify([
+          boolSetting(true, true),
+          boolSetting(false, true),
+          boolSetting("false", true),
+          boolSetting(0, true),
+          boolSetting(null, true),
+          boolSetting(undefined, true),
+          boolSetting({{}}, false)
+        ]));
+        """
+        self.assertEqual(run_js(js), [True, False, True, True, True, True, False])
+
+    def test_toggles_hide_elements_and_readme_documents_them(self):
+        self.assertIn('boolSetting(setting("showUptime", true), true)', QML)
+        self.assertIn('boolSetting(setting("showShortcutHint", true), true)', QML)
+        self.assertIn("visible: root.showUptime && text !== \"\"", QML)
+        self.assertIn("visible: root.showShortcutHint", QML)
+        self.assertIn("visible: root.showShortcutHint && text !== \"\"", QML)
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn("omarchy bar set blackcode.power-menu showUptime false --json", readme)
+        self.assertIn("omarchy bar set blackcode.power-menu showShortcutHint false --json", readme)
 
     def test_uptime_probe_checks_opened_and_validates_number(self):
         m = re.search(r"Process\s*\{\s*id: uptimeProbe(.*?)\n  \}", QML, re.S)
@@ -702,12 +731,17 @@ class HintsAndAccessibility(unittest.TestCase):
     def test_action_rows_have_accessible_name_and_shortcut(self):
         self.assertIn("Accessible.name: row.modelData.label", QML)
         self.assertIn('Accessible.description: strings.t("action.shortcut").arg(row.modelData.number)', QML)
-        catalogs = {}
-        for code in ("en", "pt-BR"):
+        self.assertGreaterEqual(QML.count("Accessible.ignored: true"), 3)
+        self.assertIn("anchors.right: rowShortcut.left", QML)
+        self.assertIn("elide: Text.ElideRight", QML)
+        self.assertIn("Qt.alpha(root.fg, 0.72)", QML)
+        self.assertIn("Qt.alpha(root.fg, 0.65)", QML)
+        # Ensure panel content stays anchor-driven for RTL mirroring.
+        self.assertNotRegex(QML, r"\n\s+x:\s+")
+        for code in ("en", "pt-BR", "es", "de"):
             with open(os.path.join(ROOT, "i18n", code + ".json"), encoding="utf-8") as f:
-                catalogs[code] = json.load(f)
-        self.assertIn("%1", catalogs["en"]["action.shortcut"])
-        self.assertIn("%1", catalogs["pt-BR"]["action.shortcut"])
+                catalog = json.load(f)
+            self.assertIn("%1", catalog["action.shortcut"], code)
 
 
 class Manifest(unittest.TestCase):
@@ -744,23 +778,29 @@ class Translations(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
 
-    def test_pt_br_matches_english_keys(self):
+    def test_all_locales_match_english_keys_and_placeholders(self):
         en = self.load_catalog("en")
-        pt_br = self.load_catalog("pt-BR")
-        self.assertEqual(set(pt_br.keys()), set(en.keys()))
-        for key, english_value in en.items():
-            value = pt_br[key]
-            # A plural entry flattened to a string would still be accepted by
-            # a loose check, but `strings.tn` would no longer find its forms.
-            self.assertIs(type(value), type(english_value), key)
-            if isinstance(english_value, dict):
-                self.assertEqual(set(value), set(english_value), key)
-                for form, text in value.items():
-                    self.assertIsInstance(text, str, f"{key}.{form}")
-                    self.assertTrue(text, f"{key}.{form}")
-            else:
-                self.assertIsInstance(value, str, key)
-                self.assertTrue(value, key)
+        for code in ("pt-BR", "es", "de"):
+            with self.subTest(locale=code):
+                catalog = self.load_catalog(code)
+                self.assertEqual(set(catalog.keys()), set(en.keys()))
+                for key, english_value in en.items():
+                    value = catalog[key]
+                    # A plural entry flattened to a string would still be accepted by
+                    # a loose check, but `strings.tn` would no longer find its forms.
+                    self.assertIs(type(value), type(english_value), f"{code}:{key}")
+                    if isinstance(english_value, dict):
+                        self.assertEqual(set(value), set(english_value), f"{code}:{key}")
+                        for form, text in value.items():
+                            self.assertIsInstance(text, str, f"{code}:{key}.{form}")
+                            self.assertTrue(text, f"{code}:{key}.{form}")
+                            if "%1" in english_value[form]:
+                                self.assertIn("%1", text, f"{code}:{key}.{form}")
+                    else:
+                        self.assertIsInstance(value, str, f"{code}:{key}")
+                        self.assertTrue(value, f"{code}:{key}")
+                        if "%1" in english_value:
+                            self.assertIn("%1", value, f"{code}:{key}")
 
     def test_panel_uses_each_translation_for_its_field(self):
         # A key appearing somewhere in Panel.qml is not enough: the title must
@@ -912,9 +952,10 @@ class ContributionWorkflow(unittest.TestCase):
             contributing = f.read()
         for label in ("bug", "enhancement", "safety", "i18n", "docs", "release"):
             self.assertIn("`" + label + "`", contributing)
-        self.assertIn("git merge-base", open(
-            os.path.join(ROOT, ".github", "workflows", "release.yml"),
-            encoding="utf-8").read())
+        self.assertIn("## Visual smoke checklist", contributing)
+        with open(os.path.join(ROOT, ".github", "workflows", "release.yml"),
+                  encoding="utf-8") as f:
+            self.assertIn("git merge-base", f.read())
 
     def test_readme_documents_roadmap_and_compatibility_matrix(self):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:

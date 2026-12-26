@@ -22,9 +22,13 @@ Panel {
   //   "armDelayMs": 300             delay before Enter confirms (0-5000 ms)
   //   "probeTimeoutMs": 2000        timeout for each availability helper (300-10000 ms)
   //   "pinned": false               let the button sit anywhere instead of the far right
+  //   "showUptime": true            show the uptime line in the header (and refresh while open)
+  //   "showShortcutHint": true      show the keyboard shortcut hint at the bottom
   //   "disabledActions": [...]      hide actions by key (lock, logout, suspend, hibernate, reboot, shutdown, or custom keys)
   //   "customActions": [...]        up to 3 extra actions assigned fixed keys 7-9: { key, label, icon, command, confirm }
   readonly property bool pinned: setting("pinned", true) !== false
+  readonly property bool showUptime: boolSetting(setting("showUptime", true), true)
+  readonly property bool showShortcutHint: boolSetting(setting("showShortcutHint", true), true)
   readonly property var disabledActions: normalizeActionKeys(setting("disabledActions", []))
   readonly property var customActions: parseCustomActions(setting("customActions", []), reservedActionKeys)
   readonly property int confirmArmDelay: {
@@ -38,6 +42,10 @@ Panel {
     return Math.max(300, Math.min(10000, Math.round(value)))
   }
   readonly property string probeTimeoutSec: String(root.probeTimeoutMs / 1000)
+
+  function boolSetting(value, fallback) {
+    return typeof value === "boolean" ? value : fallback
+  }
 
   // Keys are trimmed, lower-cased, de-duplicated and empty/non-string entries dropped.
   function normalizeActionKeys(value) {
@@ -368,7 +376,7 @@ Panel {
     id: uptimeTimer
     interval: 60000
     repeat: true
-    running: root.opened
+    running: root.opened && root.showUptime
     onTriggered: if (!uptimeProbe.running) uptimeProbe.running = true
   }
 
@@ -494,6 +502,7 @@ Panel {
             height: Style.font.display
             implicitWidth: Style.font.display
             implicitHeight: Style.font.display
+            Accessible.ignored: true
           }
 
           Column {
@@ -517,9 +526,9 @@ Panel {
 
             Text {
               textFormat: Text.PlainText
-              visible: text !== ""
+              visible: root.showUptime && text !== ""
               text: root.uptimeText !== "" ? strings.t("panel.uptime").arg(root.uptimeText).toUpperCase() : ""
-              color: Qt.darker(root.fg, 1.4)
+              color: Qt.alpha(root.fg, 0.72)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
@@ -567,6 +576,7 @@ Panel {
                 color: row.hasCursor && row.destructive ? Commons.Color.urgent : root.fg
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.iconLarge
+                Accessible.ignored: true
               }
 
               Text {
@@ -574,22 +584,27 @@ Panel {
                 textFormat: Text.PlainText
                 anchors.left: rowIcon.right
                 anchors.leftMargin: Style.space(10)
+                anchors.right: rowShortcut.left
+                anchors.rightMargin: Style.space(8)
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.modelData.label
                 color: row.hasCursor && row.destructive ? Commons.Color.urgent : root.fg
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.body
+                elide: Text.ElideRight
               }
 
               Text {
+                id: rowShortcut
                 textFormat: Text.PlainText
                 anchors.right: parent.right
                 anchors.rightMargin: Style.space(10)
                 anchors.verticalCenter: parent.verticalCenter
                 text: String(row.modelData.number)
-                color: Qt.darker(root.fg, 1.8)
+                color: Qt.alpha(root.fg, 0.65)
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
+                Accessible.ignored: true
               }
 
               MouseArea {
@@ -611,15 +626,19 @@ Panel {
         }
 
         // ---- Keyboard shortcut hint ----
-        PanelSeparator { foreground: root.fg }
+        PanelSeparator {
+          visible: root.showShortcutHint
+          foreground: root.fg
+        }
 
         Text {
           textFormat: Text.PlainText
-          visible: text !== ""
+          visible: root.showShortcutHint && text !== ""
           text: root.shortcutRange !== "" ? strings.t("panel.shortcuts").arg(root.shortcutRange) : strings.t("panel.shortcutsNone")
-          color: Qt.darker(root.fg, 1.8)
+          color: Qt.alpha(root.fg, 0.65)
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
+          lineHeight: 1.2
           width: parent.width
           horizontalAlignment: Text.AlignHCenter
           wrapMode: Text.WordWrap

@@ -30,8 +30,7 @@ jobs:
       - name: Validate manifest and translation JSON
         run: |
           python3 -m json.tool manifest.json >/dev/null
-          python3 -m json.tool i18n/en.json >/dev/null
-          python3 -m json.tool i18n/pt-BR.json >/dev/null
+          for f in i18n/*.json; do python3 -m json.tool "$f" >/dev/null; done
       - name: Check release metadata and README notes
         run: python3 scripts/release_notes.py --version "$(jq -r .version manifest.json)" >/dev/null
       - name: Validate plugin with omarchy plugin validate

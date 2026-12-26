@@ -105,7 +105,7 @@ navigate by keyboard, check the shortcut hint and confirm dialog behavior.
 | [v1.3.0](#milestone-v130--foundation) | Foundation | Done | Repeatable releases, maintenance docs, contribution workflow |
 | [v1.3.1](#milestone-v131--operational-robustness) | Operational robustness | Done | Harden lock fallback, probe timeout, uptime refresh, settings validation |
 | [v1.4.0](#milestone-v140--safe-personalization) | Safe personalization | Done | Custom actions, dynamic shortcut hint, settings schema discovery |
-| [v1.5.0](#milestone-v150--polish-i18n-accessibility) | Polish, i18n, accessibility | Backlog | UI toggles, extra locales, accessibility/RTL audit, visual checklist |
+| [v1.5.0](#milestone-v150--polish-i18n-accessibility) | Polish, i18n, accessibility | Done | UI toggles, extra locales, accessibility/RTL audit, visual checklist |
 | [v2.0.0](#milestone-v200--extensibility-evaluate-demand) | Extensibility | Icebox | Evaluate extension API, headless render tests, packaging (only with demand) |
 
 Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evaluate v2.0.0**.
@@ -221,28 +221,28 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 
 **Goal:** improve daily UX, localization and accessibility.
 
-- [ ] **PM-401 — UI settings**
+- [x] **PM-401 — UI settings**
   - Add `showUptime` (default `true`) and `showShortcutHint` (default `true`).
   - Normalize non-boolean values and document both settings in README.
   - Acceptance: when hidden, elements do not occupy space; tests cover defaults and toggles.
 
-- [ ] **PM-402 — Responsive hint polish**
+- [x] **PM-402 — Responsive hint polish**
   - Review the shortcut hint wrapping at default panel width and with custom actions; adjust layout
     or wording if needed for narrow widths.
   - Acceptance: hint remains centered/readable in en and pt-BR at default size.
 
-- [ ] **PM-403 — Additional locales**
+- [x] **PM-403 — Additional locales**
   - Add at least `es` and `de` catalogs alongside `en`/`pt-BR`.
   - Keep plural keys and placeholders valid; verify fallback behavior for missing keys.
   - Acceptance: JSON validation and translation tests pass for every shipped locale.
 
-- [ ] **PM-404 — Accessibility and RTL audit**
+- [x] **PM-404 — Accessibility and RTL audit**
   - Review accessible roles/names/descriptions on the bar button, action rows, shortcut numbers and
     confirmation dialog focus.
   - Check contrast and layout under right-to-left locales/mirroring.
   - Acceptance: findings documented; any fixes covered by static tests and manual smoke checks.
 
-- [ ] **PM-405 — Visual smoke checklist and preview updates**
+- [x] **PM-405 — Visual smoke checklist and preview updates**
   - Document manual smoke steps and update preview screenshots if UI changes.
   - Acceptance: checklist references the current menu layout and is linked from README/ROADMAP.
 
@@ -313,3 +313,4 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 | 2026-12-26 | v1.3.0 shipped: tag-driven Release workflow (with official Omarchy validator pinned to v4.6.3 + SHA-256), README compatibility matrix (4.5/4.6 supported, 4.7 pending), `CONTRIBUTING.md`, issue/PR templates, labels `safety`/`i18n`/`docs`/`release`; `upstream` remote is fetch-only. |
 | 2026-12-26 | v1.3.1 shipped: lock verification fallback (PM-201), configurable `probeTimeoutMs` (PM-202), live uptime refresh while open (PM-203), shared `normalizeActionKeys` + edge-case matrix (PM-204), monotonic probe run guard + concurrency/stale-result regression tests (PM-205). |
 | 2026-12-26 | v1.4.0 shipped: `customActions` up to 3 entries on keys 7–9 with validation & safety integration (PM-301/302), dynamic shortcut hint range (PM-303), Omarchy 4.6.3 manifest schema discovery keeping `omarchy bar set` (PM-304), docs & regression tests including markup-shaped input (PM-305). |
+| 2026-12-26 | v1.5.0 shipped: `showUptime` & `showShortcutHint` toggles with strict boolean normalization (PM-401), wrapped hint line-height polish (PM-402), `es` & `de` locale catalogs with full CI validation (PM-403), accessibility/RTL/contrast polish (`Accessible.ignored`, label elision, `Qt.alpha`) (PM-404), visual smoke checklist in `CONTRIBUTING.md` (PM-405). |

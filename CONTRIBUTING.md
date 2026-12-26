@@ -57,6 +57,22 @@ at the pinned supported release (`OMARCHY_VALIDATOR_REF`) and verifies it agains
 `.github/workflows/tests.yml` and `.github/workflows/release.yml` when the supported Omarchy
 version changes.
 
+## Visual smoke checklist
+
+Run this manually (never trigger real `lock`, `logout`, `suspend`, `hibernate`, `reboot` or
+`shutdown` actions in automated checks):
+
+1. Open and close the panel from the bar button; verify theme accent recoloring on both icons.
+2. Navigate with arrow keys and `j`/`k`, confirm cursor highlight and readable contrast on both a
+   dark theme and a light theme (e.g. `catppuccin-latte`).
+3. Verify the footer shortcut hint wraps cleanly in `en`, `pt-BR`, `es` and `de` (and stays
+   centered with `customActions` 7–9).
+4. Verify `showUptime: false` and `showShortcutHint: false` collapse their space completely.
+5. Open a confirmation dialog for Logout/Reboot/Shutdown, confirm **Cancel** is preselected and
+   held/repeated `Enter` does not confirm, then press `Esc`.
+6. Check long action labels elide cleanly before the right-hand shortcut number (and flip properly
+   under RTL mirroring).
+
 ## Releases
 
 Releases are fully automated from tags:

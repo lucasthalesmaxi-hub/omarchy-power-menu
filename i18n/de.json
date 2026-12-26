@@ -1,0 +1,22 @@
+{
+  "panel.title": "Energie",
+  "panel.uptime": "LAUFZEIT %1",
+  "panel.shortcuts": "↑↓ bewegen · Enter wählen · %1 Aktionen · Esc schließen",
+  "panel.shortcutsNone": "↑↓ bewegen · Enter wählen · Esc schließen",
+  "panel.accessible": "Energiemenü: sperren, abmelden, Bereitschaft, Ruhezustand, neu starten oder herunterfahren.",
+  "uptime.day": { "one": "%1 Tag", "other": "%1 Tage" },
+  "uptime.hour": { "one": "%1 Stunde", "other": "%1 Stunden" },
+  "uptime.minute": { "one": "%1 Minute", "other": "%1 Minuten" },
+  "uptime.zeroMinutes": "0 Minuten",
+  "action.lock": "Sperren",
+  "action.logout": "Abmelden",
+  "action.suspend": "Bereitschaft",
+  "action.hibernate": "Ruhezustand",
+  "action.reboot": "Neu starten",
+  "action.shutdown": "Herunterfahren",
+  "action.shortcut": "Tastenkürzel: %1",
+  "confirm.message": "%1 jetzt ausführen?",
+  "confirm.fallback": "Bestätigen",
+  "notify.title": "Energiemenü",
+  "notify.failed": "%1 fehlgeschlagen"
+}

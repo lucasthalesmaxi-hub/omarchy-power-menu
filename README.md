@@ -61,10 +61,19 @@ reviewed manually and never auto-merged. The plugin ID `blackcode.power-menu`, t
 numbers 1–6 and existing setting names remain unchanged.
 
 - [`ROADMAP.md`](ROADMAP.md) — roadmap, task pipeline, release checklist and maintenance playbook.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution workflow, validation checklist, labels and
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution workflow, validation checklist, visual smoke checklist, labels and
   fork policy.
 - Releases are automated: pushing a `v*` tag runs all gates and publishes the GitHub Release with
   notes extracted from this README.
+
+## What's new in 1.5.0
+
+Polish, localization and accessibility improvements:
+
+- **UI visibility settings:** added `showUptime` (default `true`; also pauses the 60-second uptime timer when `false`) and `showShortcutHint` (default `true`). Hidden elements collapse and occupy no space.
+- **More locales:** added Spanish (`i18n/es.json`, also serving as base fallback for `es-MX`) and German (`i18n/de.json`) alongside English and Brazilian Portuguese. CI validates every catalog under `i18n/`.
+- **Accessibility & RTL polish:** decorative icons and shortcut numbers are marked `Accessible.ignored: true`, long action labels now elide cleanly before the shortcut number, and secondary text uses alpha-based contrast (`Qt.alpha`) that holds up on both dark and light themes.
+- **Responsive footer & visual smoke checklist:** improved line height for wrapped hints and added a manual visual smoke checklist in `CONTRIBUTING.md`.
 
 ## What's new in 1.4.0
 
@@ -206,6 +215,21 @@ availability helper (`omarchy-sleep-disabled`, `omarchy-toggle-enabled`,
 
 ```bash
 omarchy bar set blackcode.power-menu probeTimeoutMs 1500 --json
+```
+
+`showUptime` (default `true`) shows the uptime line in the header and refreshes
+it every 60 seconds while the panel is open. Non-boolean values fall back to
+`true`. Set it to `false` to hide the line and stop the uptime timer:
+
+```bash
+omarchy bar set blackcode.power-menu showUptime false --json
+```
+
+`showShortcutHint` (default `true`) shows the separator and keyboard shortcut
+hint at the bottom of the panel. Non-boolean values fall back to `true`:
+
+```bash
+omarchy bar set blackcode.power-menu showShortcutHint false --json
 ```
 
 `disabledActions` (default `[]`) hides actions from the menu. Valid keys are
