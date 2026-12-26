@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import qs.Ui
@@ -85,6 +86,42 @@ Panel {
 
   readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: root.bar ? root.bar.fontFamily : ""
+
+  // The bundled icon.svg bakes in a rose-orange gradient. Recolour it with the
+  // active theme's accent instead, so the button follows every theme.
+  //
+  // Recolour by flattening RGB to white and colorizing, not with a threshold
+  // mask: a mask makes partially covered edge pixels opaque, which turns the
+  // ring's thin strokes jagged at bar size. The SVG is decoded above physical
+  // resolution so the downscaled edges keep their antialiasing.
+  component ThemedIcon: Item {
+    id: themedIcon
+    property color color: Commons.Color.accent
+
+    Image {
+      anchors.fill: parent
+      source: Qt.resolvedUrl("icon.svg")
+      sourceSize.width: Math.ceil(width * Screen.devicePixelRatio * 2)
+      sourceSize.height: Math.ceil(height * Screen.devicePixelRatio * 2)
+      fillMode: Image.PreserveAspectFit
+      smooth: true
+      mipmap: true
+      // contrast -1 leaves 0.5 * alpha; brightness 0.5 brings it back to alpha.
+      // The alpha itself is never thresholded.
+      layer.enabled: true
+      layer.smooth: true
+      layer.effect: MultiEffect {
+        autoPaddingEnabled: false
+        contrast: -1
+        brightness: 0.5
+        colorization: 1
+        // Colorization strength comes from the color's alpha, so keep that at 1
+        // and apply theme transparency to the result.
+        colorizationColor: Qt.rgba(themedIcon.color.r, themedIcon.color.g, themedIcon.color.b, 1)
+        opacity: themedIcon.color.a
+      }
+    }
+  }
 
   function refresh() {
     probeDone = false
@@ -236,13 +273,7 @@ Panel {
     text: "󰐥"
     // The color icon; BarIconButton hides the glyph while iconComponent is set.
     iconComponent: Component {
-      Image {
-        source: Qt.resolvedUrl("icon.svg")
-        sourceSize.width: width * 2
-        sourceSize.height: height * 2
-        fillMode: Image.PreserveAspectFit
-        smooth: true
-      }
+      ThemedIcon {}
     }
     slotSize: Style.bar.statusSlot
     tooltipText: strings.t("panel.title")
@@ -292,17 +323,14 @@ Panel {
           width: parent.width
           implicitHeight: Math.max(heroIcon.implicitHeight, heroLabels.implicitHeight)
 
-          Image {
+          ThemedIcon {
             id: heroIcon
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            source: Qt.resolvedUrl("icon.svg")
             width: Style.font.display
             height: Style.font.display
-            sourceSize.width: width * 2
-            sourceSize.height: height * 2
-            fillMode: Image.PreserveAspectFit
-            smooth: true
+            implicitWidth: Style.font.display
+            implicitHeight: Style.font.display
           }
 
           Column {
