@@ -37,7 +37,42 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 - Any action can be hidden with the `disabledActions` setting (see Settings); hidden actions leave their number unused.
 - The button allows only one instance on the bar.
 
-**Compatibility:** works with Omarchy 4.5 and 4.6 (checked on 4.6.3 and 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on the bar; static, stubbed-shell and generated-command tests: `python3 -B tests/test_panel.py`).
+## Compatibility
+
+| Omarchy | Status | Verified / notes |
+|---|---|---|
+| 4.5.x | Supported | Verified on 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on the bar. |
+| 4.6.x | Supported | Verified on 4.6.3 (2026-12-24): same checklist, including `omarchy plugin validate` and the static, stubbed-shell and generated-command tests (`python3 -B tests/test_panel.py`). |
+| 4.7.x | Pending verification | Not released as of 2026-12-26 (the upstream `4.7.0` milestone is still open). No known breaking interface change for this widget; re-run the validation checklist on the first 4.7 release/RC and update this row. |
+
+The widget relies only on Omarchy 4.5+ interfaces: `omarchy-system-lock`,
+`omarchy system logout|reboot|shutdown` (with the older `omarchy-system-*` fallback),
+`omarchy-toggle-enabled`, `omarchy-sleep-disabled`, `omarchy-hibernation-available`,
+`omarchy bar move`, and the bar-widget QML API.
+
+## Maintenance
+
+This repository is the maintained fork and canonical source for the plugin. The original
+[cdelcollado/omarchy-power-menu](https://github.com/cdelcollado/omarchy-power-menu) is dormant
+(last upstream push 2026-11-05) and kept as a passive, read-only reference: upstream changes are
+reviewed manually and never auto-merged. The plugin ID `blackcode.power-menu`, the fixed action
+numbers 1–6 and existing setting names remain unchanged.
+
+- [`ROADMAP.md`](ROADMAP.md) — roadmap, task pipeline, release checklist and maintenance playbook.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution workflow, validation checklist, labels and
+  fork policy.
+- Releases are automated: pushing a `v*` tag runs all gates and publishes the GitHub Release with
+  notes extracted from this README.
+
+## What's new in 1.3.0
+
+Releases are now automated: pushing a `v*` tag runs the test suite, `qmllint`,
+`omarchy plugin validate`, JSON validation and the tag × `manifest.json` × README
+release-notes checks, then publishes the GitHub Release with notes extracted from this README.
+Added `ROADMAP.md`, `CONTRIBUTING.md`, the Omarchy 4.5/4.6/4.7 compatibility matrix, issue and
+pull-request templates, and the `safety`, `i18n`, `docs` and `release` labels. The plugin ID
+`blackcode.power-menu`, action numbers 1–6 and existing setting names are unchanged; upstream
+remains a passive, read-only reference.
 
 ## What's new in 1.2.7
 
@@ -74,7 +109,7 @@ A failed action now raises a desktop notification, the confirm dialog gets keybo
 
 ## Requirements
 
-- Omarchy 4 (the Quickshell-based `omarchy-shell` bar)
+- Omarchy 4.5+ (the Quickshell-based `omarchy-shell` bar); verified on 4.5 and 4.6, with 4.7 pending verification (see [Compatibility](#compatibility))
 - Nothing else to install: it uses Omarchy's `omarchy-system-lock` and `omarchy system logout|reboot|shutdown` (Omarchy 4.5; on older versions it falls back to `omarchy-system-logout` and friends), `systemctl`
   and the Nerd Font icons that ship with Omarchy
 
@@ -88,7 +123,7 @@ That's all. The button lands at the far right edge of the bar and stays there:
 widgets you add later go to its left. No settings to edit. To put it somewhere
 else, turn pinning off first (see Settings) and then use `omarchy bar move`.
 
-This is a maintained fork of [Power Menu](https://github.com/cdelcollado/omarchy-power-menu). It includes upstream's Omarchy 4.5 fix (`omarchy system logout|reboot|shutdown`) and keeps the older-command fallback, so it works on older Omarchy releases too.
+This is a maintained fork of [Power Menu](https://github.com/cdelcollado/omarchy-power-menu); see [Maintenance](#maintenance) for the fork policy, [`ROADMAP.md`](ROADMAP.md) for planned work and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the validation checklist. It includes upstream's Omarchy 4.5 fix (`omarchy system logout|reboot|shutdown`) and keeps the older-command fallback, so it works on older Omarchy releases too.
 
 ## If an action fails
 

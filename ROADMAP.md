@@ -2,7 +2,7 @@
 
 > **Project:** Omarchy Power Menu (`blackcode.power-menu`)
 > **Maintained fork:** [lucasthalesmaxi-hub/omarchy-power-menu](https://github.com/lucasthalesmaxi-hub/omarchy-power-menu)
-> **Baseline:** v1.2.7 (2026-12-26)
+> **Baseline:** v1.3.0 (2026-12-26)
 > **Audience:** maintainers, contributors and AI agents. Read this file before picking up work.
 
 This document is the single source of truth for the improvement pipeline. It explains what is
@@ -11,7 +11,7 @@ each other.
 
 ---
 
-## 1. Current state (baseline v1.2.7)
+## 1. Current state (baseline v1.3.0)
 
 | Area | Status |
 |---|---|
@@ -20,11 +20,12 @@ each other.
 | Settings | `pinned`, `confirm`, `armDelayMs`, `disabledActions` |
 | Features | Availability probe with timeout/cache, per-action confirmation, safe Enter guard, failure notifications, keyboard navigation, shortcut hint, accessibility labels |
 | i18n | `en`, `pt-BR` |
-| Docs | `README.md` |
-| Tests | `python3 -B tests/test_panel.py` — 40 tests, static + generated-command/stub behavior |
-| CI | GitHub Actions: manifest/JSON validation, `qmllint Panel.qml`, test suite |
-| Releases | `v1.2.4` … `v1.2.7` (Latest: `v1.2.7`), created from tags |
-| Upstream | `cdelcollado/omarchy-power-menu` is dormant (last push 2026-11-05); this fork is 19 commits ahead |
+| Docs | `README.md`, `ROADMAP.md`, `CONTRIBUTING.md`, issue/PR templates |
+| Tests | `python3 -B tests/test_panel.py` — 47 tests, static + generated-command/stub behavior + release metadata |
+| CI | GitHub Actions: manifest/JSON validation, `qmllint Panel.qml`, `omarchy plugin validate`, test suite, release metadata check |
+| Releases | `v1.2.4` … `v1.3.0` (Latest: `v1.3.0`), published automatically by the Release workflow from tags |
+| Compatibility | Omarchy 4.5 and 4.6 supported; 4.7 pending verification (upstream `4.7.0` milestone still open) |
+| Upstream | `cdelcollado/omarchy-power-menu` is dormant (last push 2026-11-05); this fork is 21 commits ahead and keeps upstream as a read-only reference |
 | Open issues/PRs | None at baseline |
 
 ---
@@ -89,6 +90,7 @@ qmllint Panel.qml
 omarchy plugin validate .
 python3 -m json.tool i18n/en.json >/dev/null
 python3 -m json.tool i18n/pt-BR.json >/dev/null
+python3 scripts/release_notes.py --version "$(jq -r .version manifest.json)" >/dev/null
 ```
 
 Live smoke test (only when appropriate and with real actions avoided): open/close the panel,
@@ -100,7 +102,7 @@ navigate by keyboard, check the shortcut hint and confirm dialog behavior.
 
 | Milestone | Theme | Status | Goal |
 |---|---|---|---|
-| [v1.3.0](#milestone-v130--foundation) | Foundation | Ready | Repeatable releases, maintenance docs, contribution workflow |
+| [v1.3.0](#milestone-v130--foundation) | Foundation | Done | Repeatable releases, maintenance docs, contribution workflow |
 | [v1.3.1](#milestone-v131--operational-robustness) | Operational robustness | Backlog | Harden lock fallback, probe timeout, uptime refresh, settings validation |
 | [v1.4.0](#milestone-v140--safe-personalization) | Safe personalization | Backlog | Custom actions, dynamic shortcut hint, settings schema discovery |
 | [v1.5.0](#milestone-v150--polish-i18n-accessibility) | Polish, i18n, accessibility | Backlog | UI toggles, extra locales, accessibility/RTL audit, visual checklist |
@@ -116,29 +118,29 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 
 **Goal:** make the maintained fork self-sufficient and releases repeatable.
 
-- [ ] **PM-101 — Automate tag-driven releases**
-  - Add a GitHub Actions release workflow triggered by `v*` tags.
-  - Run tests, `qmllint`, `omarchy plugin validate`, validate JSON.
-  - Check that the tag matches `manifest.json` version and that `README.md` has a matching
-    `## What's new in <version>` section.
-  - Publish the GitHub Release with notes extracted from the README section.
+- [x] **PM-101 — Automate tag-driven releases**
+  - `.github/workflows/release.yml` runs on `v*` tags: tag on `main`, tag × `manifest.json` ×
+    README `## What's new in <version>` check, JSON validation, `qmllint`, `omarchy plugin
+    validate` (official validator pinned from Omarchy `v4.6.3` by ref and SHA-256 when the CLI is
+    absent), test suite, then `gh release create` with notes extracted by
+    `scripts/release_notes.py`.
   - Acceptance: pushing a new `vX.Y.Z` tag produces a release with no manual steps after CI passes.
 
-- [ ] **PM-102 — Maintenance docs and compatibility matrix**
-  - Add/refresh compatibility notes for supported Omarchy versions (currently 4.5 and 4.6).
-  - Document the maintained-fork policy and the dormant upstream (`cdelcollado/omarchy-power-menu`).
-  - Link this `ROADMAP.md` from `README.md`.
+- [x] **PM-102 — Maintenance docs and compatibility matrix**
+  - `README.md` has a 4.5/4.6/4.7 compatibility matrix, links `ROADMAP.md` and `CONTRIBUTING.md`,
+    and documents the maintained-fork policy and dormant upstream (`cdelcollado/omarchy-power-menu`).
   - Acceptance: README links here; compatibility and upstream policy are explicit.
 
-- [ ] **PM-103 — Contribution workflow**
-  - Add GitHub issue templates (bug, feature/improvement) and a PR template/checklist.
-  - Add suggested labels: `bug`, `enhancement`, `safety`, `i18n`, `docs`, `release`.
+- [x] **PM-103 — Contribution workflow**
+  - Added issue templates (`bug_report.yml`, `feature_request.yml`, `config.yml`), PR template
+    with the validation checklist, and `CONTRIBUTING.md`; labels `safety`, `i18n`, `docs` and
+    `release` created alongside existing `bug` and `enhancement`.
   - Acceptance: templates match the validation commands and Definition of Done in this file.
 
-- [ ] **PM-104 — Fork identity cleanup**
-  - Keep plugin ID `blackcode.power-menu` and existing setting names unchanged.
-  - Keep `upstream` remote as read-only reference; document that upstream changes are reviewed
-    manually rather than auto-merged.
+- [x] **PM-104 — Fork identity cleanup**
+  - Plugin ID `blackcode.power-menu`, fixed action numbers 1–6 and existing setting names kept
+    unchanged; `upstream` is fetch-only (`git remote set-url --push upstream DISABLED`) and
+    documented as a passive reference whose changes are reviewed manually, never auto-merged.
   - Acceptance: no breaking changes to existing installs; policy documented.
 
 ### Milestone v1.3.1 — Operational robustness
@@ -294,8 +296,10 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 4. Update `ROADMAP.md` statuses/milestones.
 5. Run the full validation commands locally.
 6. Commit with Conventional Commit, push `main`.
-7. Create and push annotated tag `vX.Y.Z` and publish the GitHub Release.
-8. Sync the secondary clone (`~/Work/omarchy-power-menu`) if used locally.
+7. Create and push annotated tag `vX.Y.Z`; the **Release** workflow runs every gate and publishes
+   the GitHub Release automatically with notes from the README (no manual publish step).
+8. Sync any local clone/install (`~/.config/omarchy/plugins/blackcode.power-menu`,
+   `~/Work/omarchy-power-menu`) if used locally.
 
 ---
 
@@ -306,3 +310,4 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 | 2026-12-26 | Baseline v1.2.7 shipped with 40 tests and releases v1.2.4–v1.2.7. |
 | 2026-12-26 | Keep plugin ID `blackcode.power-menu`; maintained fork is canonical; upstream kept read-only as reference. |
 | 2026-12-26 | Pipeline starts with release automation/foundation (v1.3.0), then operational robustness (v1.3.1), before custom actions (v1.4.0). |
+| 2026-12-26 | v1.3.0 shipped: tag-driven Release workflow (with official Omarchy validator pinned to v4.6.3 + SHA-256), README compatibility matrix (4.5/4.6 supported, 4.7 pending), `CONTRIBUTING.md`, issue/PR templates, labels `safety`/`i18n`/`docs`/`release`; `upstream` remote is fetch-only. |

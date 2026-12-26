@@ -1,0 +1,72 @@
+name: Bug report
+description: Report something in Power Menu that is broken or unsafe.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Never paste secrets or personal config, and never run real
+        lock/logout/suspend/hibernate/reboot/shutdown commands just to reproduce a bug — use the
+        stub-based test suite. Check `ROADMAP.md` and existing issues first.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the Power Menu panel...
+        2. Press...
+        3. See...
+    validations:
+      required: true
+  - type: input
+    id: omarchy-version
+    attributes:
+      label: Omarchy version
+      description: Version from `pacman -Q omarchy` (and the version in the Compatibility table).
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Power Menu version / commit
+      description: From `manifest.json` or the installed plugin folder.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - bar button / panel layout
+        - action behavior
+        - confirmation / safety
+        - availability probe (suspend / hibernate)
+        - i18n / accessibility
+        - release / docs / CI
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or command output
+      description: |
+        Output of `python3 -B tests/test_panel.py`, `qmllint Panel.qml`,
+        `omarchy plugin validate .`, or relevant shell logs.
+      render: shell
+  - type: dropdown
+    id: safety
+    attributes:
+      label: Does this affect safety (confirmation, lock, shutdown/reboot)?
+      options:
+        - "No"
+        - "Yes — add the safety label"
+    validations:
+      required: true

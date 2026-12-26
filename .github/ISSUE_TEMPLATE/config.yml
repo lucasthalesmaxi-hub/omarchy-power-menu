@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Roadmap and maintenance playbook
+    url: https://github.com/lucasthalesmaxi-hub/omarchy-power-menu/blob/main/ROADMAP.md
+    about: Planned tasks, validation commands, release checklist and non-goals.
+  - name: Upstream reference (read-only)
+    url: https://github.com/cdelcollado/omarchy-power-menu
+    about: Original project kept as a passive reference; this maintained fork is canonical.

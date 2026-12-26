@@ -1,0 +1,54 @@
+name: Feature or improvement
+description: Propose a change to Power Menu.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check `ROADMAP.md` first: scheduled tasks use `PM-###` IDs and the non-goals are listed
+        there. Keep proposals backwards compatible (plugin ID `blackcode.power-menu`, fixed action
+        numbers 1–6 and existing setting names).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / use case
+      description: What is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: input
+    id: roadmap-task
+    attributes:
+      label: Related ROADMAP task or issue
+      placeholder: "PM-### or #123"
+  - type: dropdown
+    id: suggested-label
+    attributes:
+      label: Suggested label
+      options:
+        - enhancement
+        - safety
+        - i18n
+        - docs
+        - release
+  - type: checkboxes
+    id: compatibility
+    attributes:
+      label: Compatibility
+      options:
+        - label: This keeps the plugin ID, existing setting names and fixed action numbers 1–6 unchanged.
+          required: true
+        - label: This adds no network calls, telemetry or shell restarts.
+          required: true
+        - label: New user-facing text will be added to both `en.json` and `pt-BR.json`.
+          required: true

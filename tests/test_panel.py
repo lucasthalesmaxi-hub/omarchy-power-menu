@@ -3,7 +3,7 @@
 Run: python3 -B tests/test_panel.py   (never locks, suspends or reboots: every
 command runs against stub omarchy-* / systemctl / notify-send scripts on PATH.)
 """
-import json, os, re, shlex, stat, subprocess, sys, tempfile, time, unittest
+import importlib.util, json, os, re, shlex, stat, subprocess, sys, tempfile, time, unittest
 from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -420,6 +420,132 @@ class Translations(unittest.TestCase):
         self.assertIn('Util.shellQuote(strings.t("notify.title"))', QML)
         self.assertIn(
             'Util.shellQuote(strings.t("notify.failed").arg(action.label))', QML)
+
+
+def release_notes_module():
+    path = os.path.join(ROOT, "scripts", "release_notes.py")
+    assert os.path.isfile(path), "scripts/release_notes.py missing"
+    spec = importlib.util.spec_from_file_location("release_notes", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class ReleaseAutomation(unittest.TestCase):
+    def test_tag_workflow_runs_every_gate_before_publishing(self):
+        path = os.path.join(ROOT, ".github", "workflows", "release.yml")
+        self.assertTrue(os.path.isfile(path))
+        with open(path, encoding="utf-8") as f:
+            workflow = f.read()
+        self.assertIn("tags:", workflow)
+        self.assertIn('"v*"', workflow)
+        self.assertIn("contents: write", workflow)
+        self.assertIn("python3 -B tests/test_panel.py", workflow)
+        self.assertIn("qmllint Panel.qml", workflow)
+        self.assertIn("omarchy plugin validate .", workflow)
+        self.assertIn("scripts/release_notes.py", workflow)
+        self.assertIn("--notes-file", workflow)
+        self.assertIn("gh release create", workflow)
+        self.assertLess(workflow.index("scripts/release_notes.py"),
+                        workflow.index("gh release create"))
+        self.assertLess(workflow.index("Run plugin tests"),
+                        workflow.index("Publish GitHub Release"))
+
+    def test_validator_is_pinned_and_checksummed(self):
+        for name in ("tests.yml", "release.yml"):
+            with open(os.path.join(ROOT, ".github", "workflows", name),
+                      encoding="utf-8") as f:
+                workflow = f.read()
+            self.assertIn("OMARCHY_VALIDATOR_REF: v4.6.3", workflow, name)
+            self.assertIn("OMARCHY_VALIDATOR_SHA256: " + "b6f6aba33a329a5ccd339050fbb2ce82272b791dd1f0d6a28c1837caa035b8c4",
+                          workflow, name)
+            self.assertIn("sha256sum -c -", workflow, name)
+
+    def test_readme_notes_are_extracted_up_to_next_section(self):
+        notes = release_notes_module()
+        readme = ("# Title\n\n## What's new in 1.3.0\n\nFirst line.\nSecond line.\n\n"
+                  "## What's new in 1.2.7\n\nOld notes.\n")
+        self.assertEqual(notes.readme_section(readme, "1.3.0"),
+                         "First line.\nSecond line.")
+        body = notes.release_notes(readme, "1.3.0")
+        self.assertIn("First line.\nSecond line.", body)
+        self.assertIn("Install: `omarchy plugin add", body)
+        self.assertNotIn("Old notes.", body)
+        with self.assertRaises(notes.ReleaseError):
+            notes.readme_section(readme, "9.9.9")
+        with self.assertRaises(notes.ReleaseError):
+            notes.readme_section("## What's new in 1.3.0\n\n## Next\n", "1.3.0")
+
+    def test_tag_must_match_manifest_version(self):
+        notes = release_notes_module()
+        with tempfile.TemporaryDirectory() as d:
+            manifest = os.path.join(d, "manifest.json")
+            readme = os.path.join(d, "README.md")
+            notes_out = os.path.join(d, "notes.md")
+            with open(manifest, "w", encoding="utf-8") as f:
+                json.dump({"version": "1.3.0"}, f)
+            with open(readme, "w", encoding="utf-8") as f:
+                f.write("## What's new in 1.3.0\n\nNotes.\n")
+            code = notes.main(["--tag", "v1.3.0", "--manifest", manifest,
+                               "--readme", readme, "--notes-out", notes_out])
+            self.assertEqual(code, 0)
+            with open(notes_out, encoding="utf-8") as f:
+                self.assertIn("Notes.", f.read())
+            for tag in ("v1.3.1", "1.3.0", "v1.3"):
+                self.assertNotEqual(notes.main(["--tag", tag, "--manifest", manifest,
+                                                "--readme", readme]), 0, tag)
+
+    def test_current_manifest_version_passes_release_checks(self):
+        notes = release_notes_module()
+        with open(os.path.join(ROOT, "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        self.assertEqual(notes.main([
+            "--tag", "v" + manifest["version"],
+            "--manifest", os.path.join(ROOT, "manifest.json"),
+            "--readme", os.path.join(ROOT, "README.md"),
+            "--notes-out", os.devnull,
+        ]), 0)
+
+
+class ContributionWorkflow(unittest.TestCase):
+    def test_templates_exist_and_match_validation_checklist(self):
+        for rel in (".github/ISSUE_TEMPLATE/bug_report.yml",
+                    ".github/ISSUE_TEMPLATE/feature_request.yml",
+                    ".github/ISSUE_TEMPLATE/config.yml",
+                    ".github/PULL_REQUEST_TEMPLATE.md",
+                    "CONTRIBUTING.md"):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)
+        with open(os.path.join(ROOT, ".github", "ISSUE_TEMPLATE", "bug_report.yml"),
+                  encoding="utf-8") as f:
+            self.assertIn('labels: ["bug"]', f.read())
+        with open(os.path.join(ROOT, ".github", "ISSUE_TEMPLATE",
+                               "feature_request.yml"), encoding="utf-8") as f:
+            self.assertIn('labels: ["enhancement"]', f.read())
+        with open(os.path.join(ROOT, ".github", "PULL_REQUEST_TEMPLATE.md"),
+                  encoding="utf-8") as f:
+            pr = f.read()
+        for command in ("python3 -B tests/test_panel.py", "qmllint Panel.qml",
+                        "omarchy plugin validate .", "manifest.json",
+                        "i18n/en.json", "i18n/pt-BR.json"):
+            self.assertIn(command, pr)
+        with open(os.path.join(ROOT, "CONTRIBUTING.md"), encoding="utf-8") as f:
+            contributing = f.read()
+        for label in ("bug", "enhancement", "safety", "i18n", "docs", "release"):
+            self.assertIn("`" + label + "`", contributing)
+        self.assertIn("git merge-base", open(
+            os.path.join(ROOT, ".github", "workflows", "release.yml"),
+            encoding="utf-8").read())
+
+    def test_readme_documents_roadmap_and_compatibility_matrix(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn("ROADMAP.md", readme)
+        self.assertIn("CONTRIBUTING.md", readme)
+        for version in ("4.5.x", "4.6.x", "4.7.x"):
+            self.assertIn("| " + version + " |", readme)
+        self.assertIn("passive, read-only reference", readme)
+        self.assertIn("cdelcollado/omarchy-power-menu", readme)
+        self.assertIn("never auto-merged", readme)
 
 
 class MouseRows(unittest.TestCase):
