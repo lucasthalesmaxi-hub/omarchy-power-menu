@@ -18,10 +18,18 @@ Panel {
   }
 
   // Settings (shell.json → bar layout entry):
-  //   "confirm": false   skip the confirmation for logout / reboot / shutdown
-  //   "pinned": false    let the button sit anywhere instead of the far right
+  //   "confirm": false           skip the confirmation for logout / reboot / shutdown
+  //   "pinned": false            let the button sit anywhere instead of the far right
+  //   "disabledActions": [...]   hide actions by key (lock, logout, suspend, hibernate, reboot, shutdown)
   readonly property bool confirmDestructive: setting("confirm", true) !== false
   readonly property bool pinned: setting("pinned", true) !== false
+  readonly property var disabledActions: {
+    const value = setting("disabledActions", [])
+    if (!Array.isArray(value)) return []
+    return value
+      .filter(function(key) { return typeof key === "string" })
+      .map(function(key) { return key.trim().toLowerCase() })
+  }
 
   // Omarchy 4.5 replaced omarchy-system-logout/reboot/shutdown with `omarchy system <action>`
   // (lock kept its name). Use the old command when it exists, the new one otherwise, so the
@@ -71,6 +79,7 @@ Panel {
   }
 
   readonly property var actions: allActions.filter(function(a) {
+    if (disabledActions.indexOf(a.key) >= 0) return false
     if (a.key === "suspend") return probeDone && suspendAvailable
     if (a.key === "hibernate") return probeDone && hibernateAvailable
     return true
@@ -165,7 +174,11 @@ Panel {
     root.selectedIndex = (root.selectedIndex + dy + root.actions.length) % root.actions.length
   }
 
-  onActionsChanged: if (selectedIndex >= actions.length) selectedIndex = Math.max(0, actions.length - 1)
+  onActionsChanged: {
+    if (selectedIndex >= actions.length) selectedIndex = Math.max(0, actions.length - 1)
+    // If an action is hidden while its confirmation is open, drop the pending action.
+    if (pendingAction && actions.indexOf(pendingAction) < 0) pendingAction = null
+  }
 
   onOpenedChanged: {
     if (opened) {

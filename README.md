@@ -29,9 +29,14 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
   or Hibernate leaves its number unused instead of renumbering the rows. A
   number key runs the action at once, or opens the confirmation for the three
   above.
+- Any action can be hidden with the `disabledActions` setting (see Settings); hidden actions leave their number unused.
 - The button allows only one instance on the bar.
 
 **Compatibility:** works with Omarchy 4.5 and 4.6 (checked on 4.6.3 and 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on the bar; static and stubbed-shell tests: `python3 -B tests/test_panel.py`).
+
+## What's new in 1.2.4
+
+The new `disabledActions` setting hides any actions you don't want in the menu, for example `["hibernate", "shutdown"]`. Hidden actions keep their fixed number unused and cannot be triggered by mouse or number key.
 
 ## What's new in 1.2.3
 
@@ -90,7 +95,7 @@ omarchy plugin update blackcode.power-menu
 
 ## Settings
 
-Both settings are keys on the widget's entry in `~/.config/omarchy/shell.json`.
+These settings are keys on the widget's entry in `~/.config/omarchy/shell.json`.
 
 `pinned` (default `true`) keeps the button at the far right edge of the bar,
 even when other widgets are added later. It watches `shell.json` and runs
@@ -107,6 +112,21 @@ shutdown. Set it to `false` to skip it:
 
 ```bash
 omarchy bar set blackcode.power-menu confirm false --json
+```
+
+`disabledActions` (default `[]`) hides actions from the menu. Valid keys are
+`lock`, `logout`, `suspend`, `hibernate`, `reboot` and `shutdown`; other
+entries and non-string values are ignored. A hidden action keeps its fixed
+number unused, so number keys never trigger it:
+
+```bash
+omarchy bar set blackcode.power-menu disabledActions '["hibernate", "shutdown"]' --json
+```
+
+To restore every action, set it back to an empty list:
+
+```bash
+omarchy bar set blackcode.power-menu disabledActions '[]' --json
 ```
 
 ## License

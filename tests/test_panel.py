@@ -94,6 +94,39 @@ class KeyboardNumbers(unittest.TestCase):
         self.assertIn("root.actionByNumber(parseInt(t, 10))", QML)
 
 
+class DisabledActions(unittest.TestCase):
+    def test_setting_defaults_to_empty_list_and_is_normalized(self):
+        self.assertIn('setting("disabledActions", [])', QML)
+        self.assertIn("Array.isArray(value)", QML)
+        self.assertIn('typeof key === "string"', QML)
+        self.assertIn("key.trim().toLowerCase()", QML)
+
+    def test_disabled_filter_runs_before_availability_checks(self):
+        filter_start = QML.index("readonly property var actions:")
+        disabled_pos = QML.index("disabledActions.indexOf(a.key) >= 0", filter_start)
+        suspend_pos = QML.index('if (a.key === "suspend")', filter_start)
+        hibernate_pos = QML.index('if (a.key === "hibernate")', filter_start)
+        self.assertLess(disabled_pos, suspend_pos)
+        self.assertLess(disabled_pos, hibernate_pos)
+
+    def test_hidden_action_cannot_be_selected_or_confirmed(self):
+        self.assertIn("if (!action || root.actions.indexOf(action) < 0) return", QML)
+        self.assertIn("function actionByNumber(n)", QML)
+        start = QML.index("function actionByNumber(n)")
+        end = QML.index("function moveCursor(dy)", start)
+        self.assertIn("root.actions[i]", QML[start:end])
+        self.assertIn(
+            "if (pendingAction && actions.indexOf(pendingAction) < 0) pendingAction = null", QML)
+
+    def test_readme_documents_the_setting(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn("disabledActions", readme)
+        self.assertIn(
+            """omarchy bar set blackcode.power-menu disabledActions '["hibernate", "shutdown"]' --json""",
+            readme)
+
+
 class Release(unittest.TestCase):
     def test_manifest_version_is_documented(self):
         with open(os.path.join(ROOT, "manifest.json"), encoding="utf-8") as f:
