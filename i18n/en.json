@@ -1,6 +1,8 @@
 {
   "panel.title": "Power",
   "panel.uptime": "UP %1",
+  "panel.shortcuts": "↑↓ move · Enter select · 1-6 actions · Esc close",
+  "panel.accessible": "Power menu: lock, logout, suspend, hibernate, reboot or shut down.",
   "uptime.day": { "one": "%1 day", "other": "%1 days" },
   "uptime.hour": { "one": "%1 hour", "other": "%1 hours" },
   "uptime.minute": { "one": "%1 minute", "other": "%1 minutes" },
@@ -11,6 +13,7 @@
   "action.hibernate": "Hibernate",
   "action.reboot": "Reboot",
   "action.shutdown": "Shutdown",
+  "action.shortcut": "Shortcut: %1",
   "confirm.message": "%1 now?",
   "confirm.fallback": "Confirm",
   "notify.title": "Power menu",

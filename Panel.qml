@@ -298,6 +298,9 @@ Panel {
     }
     slotSize: Style.bar.statusSlot
     tooltipText: strings.t("panel.title")
+    Accessible.role: Accessible.Button
+    Accessible.name: strings.t("panel.title")
+    Accessible.description: strings.t("panel.accessible")
     onPressed: function(b) { root.toggle() }
   }
 
@@ -410,6 +413,9 @@ Panel {
               hasCursor: root.cursorActive && root.selectedIndex === index
               foreground: root.fg
               accent: destructive ? Commons.Color.urgent : Commons.Color.accent
+              Accessible.role: Accessible.Button
+              Accessible.name: row.modelData.label
+              Accessible.description: strings.t("action.shortcut").arg(row.modelData.number)
 
               Text {
                 id: rowIcon
@@ -463,6 +469,21 @@ Panel {
               }
             }
           }
+        }
+
+        // ---- Keyboard shortcut hint ----
+        PanelSeparator { foreground: root.fg }
+
+        Text {
+          textFormat: Text.PlainText
+          visible: text !== ""
+          text: strings.t("panel.shortcuts")
+          color: Qt.darker(root.fg, 1.8)
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          width: parent.width
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.WordWrap
         }
       }
 

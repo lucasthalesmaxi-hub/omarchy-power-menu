@@ -23,7 +23,10 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
   moment of the dialog opening, are ignored: confirm with a fresh key press.
 - Keyboard: the first arrow, `j`/`k` or `Enter` press only shows the cursor.
   After that, arrows or `j`/`k` move, `Enter` selects and `Esc` closes.
-  `Tab` switches to the next bar panel.
+  `Tab` switches to the next bar panel. A small translated hint at the bottom
+  of the panel reminds you of the keys.
+- Accessibility: the bar button and every action row expose accessible names
+  and descriptions (including each action's shortcut number).
 - The number keys pick an action directly by its fixed number (`1` Lock, `2`
   Logout, `3` Suspend, `4` Hibernate, `5` Reboot, `6` Shutdown). Hiding Suspend
   or Hibernate leaves its number unused instead of renumbering the rows. A
@@ -32,7 +35,11 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 - Any action can be hidden with the `disabledActions` setting (see Settings); hidden actions leave their number unused.
 - The button allows only one instance on the bar.
 
-**Compatibility:** works with Omarchy 4.5 and 4.6 (checked on 4.6.3 and 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on the bar; static and stubbed-shell tests: `python3 -B tests/test_panel.py`).
+**Compatibility:** works with Omarchy 4.5 and 4.6 (checked on 4.6.3 and 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on the bar; static, stubbed-shell and generated-command tests: `python3 -B tests/test_panel.py`).
+
+## What's new in 1.2.5
+
+The menu now shows a translated keyboard shortcut hint at the bottom, and the bar button and action rows expose accessible names and descriptions (each row also describes its shortcut number).
 
 ## What's new in 1.2.4
 

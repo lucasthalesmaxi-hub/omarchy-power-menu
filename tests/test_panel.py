@@ -278,6 +278,28 @@ class DisabledActions(unittest.TestCase):
             readme)
 
 
+class HintsAndAccessibility(unittest.TestCase):
+    def test_shortcut_hint_is_rendered_and_centered(self):
+        self.assertIn('text: strings.t("panel.shortcuts")', QML)
+        self.assertIn("horizontalAlignment: Text.AlignHCenter", QML)
+        self.assertIn("wrapMode: Text.WordWrap", QML)
+
+    def test_bar_button_has_accessible_name_and_description(self):
+        self.assertIn("Accessible.role: Accessible.Button", QML)
+        self.assertIn('Accessible.name: strings.t("panel.title")', QML)
+        self.assertIn('Accessible.description: strings.t("panel.accessible")', QML)
+
+    def test_action_rows_have_accessible_name_and_shortcut(self):
+        self.assertIn("Accessible.name: row.modelData.label", QML)
+        self.assertIn('Accessible.description: strings.t("action.shortcut").arg(row.modelData.number)', QML)
+        catalogs = {}
+        for code in ("en", "pt-BR"):
+            with open(os.path.join(ROOT, "i18n", code + ".json"), encoding="utf-8") as f:
+                catalogs[code] = json.load(f)
+        self.assertIn("%1", catalogs["en"]["action.shortcut"])
+        self.assertIn("%1", catalogs["pt-BR"]["action.shortcut"])
+
+
 class Manifest(unittest.TestCase):
     def test_manifest_matches_qml_and_entry_files(self):
         with open(os.path.join(ROOT, "manifest.json"), encoding="utf-8") as f:
@@ -341,6 +363,9 @@ class Translations(unittest.TestCase):
                 QML, rf'key: "{action}".*?label: strings\.t\("action\.{action}"\)')
         self.assertIn('strings.t("confirm.message").arg(root.pendingAction.label)', QML)
         self.assertIn('strings.t("confirm.fallback")', QML)
+        self.assertIn('strings.t("panel.shortcuts")', QML)
+        self.assertIn('strings.t("panel.accessible")', QML)
+        self.assertIn('strings.t("action.shortcut").arg(row.modelData.number)', QML)
 
     def test_notification_quotes_both_arguments(self):
         self.assertIn('Commons.Translations', QML)
