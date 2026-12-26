@@ -16,11 +16,13 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 - **Suspend** is hidden when you've turned suspend off in Omarchy (`omarchy-toggle-enabled suspend-off`) or system sleep is disabled (`omarchy-sleep-disabled`).
 - **Hibernate** only shows when hibernation is set up (`omarchy-hibernation-available`) and system sleep is enabled.
 - Both stay hidden (and cannot be picked, not even by number key) on the first open, or after a failed check, until the availability check has finished. Once a check has succeeded its cached answer shows immediately and the check re-runs in the background every time the menu opens, so the rows don't pop in after it opens. Each helper is bounded by `timeout 2`, so a hung command cannot keep them hidden forever.
-- **Logout**, **Reboot** and **Shutdown** ask for confirmation first. In the
-  dialog, `Left`/`Right`/`Tab` switch buttons, `Enter` picks the highlighted
-  one (Cancel is highlighted by default, so the action needs a deliberate move)
-  and `Esc` cancels. Held or auto-repeating keys, and an Enter pressed within a
-  moment of the dialog opening, are ignored: confirm with a fresh key press.
+- **Logout**, **Reboot** and **Shutdown** ask for confirmation by default (the
+  `confirm` setting can require confirmation for any action, or turn it off).
+  In the dialog, `Left`/`Right`/`Tab` switch buttons, `Enter` picks the
+  highlighted one (Cancel is highlighted by default, so the action needs a
+  deliberate move) and `Esc` cancels. Held or auto-repeating keys, and an Enter
+  pressed within a moment of the dialog opening, are ignored: confirm with a
+  fresh key press.
 - Keyboard: the first arrow, `j`/`k` or `Enter` press only shows the cursor.
   After that, arrows or `j`/`k` move, `Enter` selects and `Esc` closes.
   `Tab` switches to the next bar panel. A small translated hint at the bottom
@@ -36,6 +38,10 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 - The button allows only one instance on the bar.
 
 **Compatibility:** works with Omarchy 4.5 and 4.6 (checked on 4.6.3 and 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on the bar; static, stubbed-shell and generated-command tests: `python3 -B tests/test_panel.py`).
+
+## What's new in 1.2.7
+
+The `confirm` setting now also accepts a JSON list of action keys to confirm only those actions, for example `["shutdown"]` (while `true` keeps the default logout/reboot/shutdown trio and `false` disables confirmation). The new `armDelayMs` setting (default `300`, clamped to 0-5000 ms) controls how long the confirmation dialog ignores Enter before a fresh press can confirm.
 
 ## What's new in 1.2.6
 
@@ -118,11 +124,24 @@ button yourself:
 omarchy bar set blackcode.power-menu pinned false --json
 ```
 
-`confirm` (default `true`) controls the confirmation for logout, reboot and
-shutdown. Set it to `false` to skip it:
+`confirm` (default `true`) controls which actions ask for confirmation. `true`
+keeps the default (logout, reboot and shutdown), `false` skips confirmation
+for every action, and a JSON array of action keys confirms only those actions
+(an empty array disables confirmation as well); non-string entries are
+ignored:
 
 ```bash
 omarchy bar set blackcode.power-menu confirm false --json
+omarchy bar set blackcode.power-menu confirm '["shutdown"]' --json
+```
+
+`armDelayMs` (default `300`, clamped to 0-5000) is how long the confirmation
+dialog ignores Enter after opening, so the key press that opened it cannot
+confirm. Raise it for a longer fresh-press requirement, or set it to `0` to
+accept a fresh Enter immediately:
+
+```bash
+omarchy bar set blackcode.power-menu armDelayMs 500 --json
 ```
 
 `disabledActions` (default `[]`) hides actions from the menu. Valid keys are

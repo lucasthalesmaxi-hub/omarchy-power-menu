@@ -18,10 +18,10 @@ Panel {
   }
 
   // Settings (shell.json → bar layout entry):
-  //   "confirm": false           skip the confirmation for logout / reboot / shutdown
-  //   "pinned": false            let the button sit anywhere instead of the far right
-  //   "disabledActions": [...]   hide actions by key (lock, logout, suspend, hibernate, reboot, shutdown)
-  readonly property bool confirmDestructive: setting("confirm", true) !== false
+  //   "confirm": false|true|[...]   actions that ask for confirmation (true = logout/reboot/shutdown)
+  //   "armDelayMs": 300             delay before Enter confirms (0-5000 ms)
+  //   "pinned": false               let the button sit anywhere instead of the far right
+  //   "disabledActions": [...]      hide actions by key (lock, logout, suspend, hibernate, reboot, shutdown)
   readonly property bool pinned: setting("pinned", true) !== false
   readonly property var disabledActions: {
     const value = setting("disabledActions", [])
@@ -29,6 +29,11 @@ Panel {
     return value
       .filter(function(key) { return typeof key === "string" })
       .map(function(key) { return key.trim().toLowerCase() })
+  }
+  readonly property int confirmArmDelay: {
+    const value = setting("armDelayMs", 300)
+    if (typeof value !== "number" || !isFinite(value) || value < 0) return 300
+    return Math.min(5000, Math.round(value))
   }
 
   // Omarchy 4.5 replaced omarchy-system-logout/reboot/shutdown with `omarchy system <action>`
@@ -55,6 +60,19 @@ Panel {
     { key: "reboot",    number: 5, icon: "󰜉", label: strings.t("action.reboot"),    command: systemCommand("reboot"),   confirm: true },
     { key: "shutdown",  number: 6, icon: "󰐥", label: strings.t("action.shutdown"),  command: systemCommand("shutdown"), confirm: true }
   ]
+
+  // `confirm` accepts true (the three destructive defaults), false (none) or
+  // an array of action keys to require confirmation for ([] for none).
+  readonly property var confirmActions: {
+    const value = setting("confirm", true)
+    if (value === false) return []
+    if (Array.isArray(value)) {
+      return value
+        .filter(function(key) { return typeof key === "string" })
+        .map(function(key) { return key.trim().toLowerCase() })
+    }
+    return allActions.filter(function(a) { return a.confirm }).map(function(a) { return a.key })
+  }
 
   // Suspend and Hibernate stay hidden (so unselectable) until the first successful
   // probe; a cached answer from the previous probe stays visible while it re-runs.
@@ -140,7 +158,7 @@ Panel {
 
   function trigger(action) {
     if (!action || root.actions.indexOf(action) < 0) return
-    if (action.confirm && root.confirmDestructive) {
+    if (root.confirmActions.indexOf(action.key) >= 0) {
       root.pendingAction = action
       return
     }
@@ -178,6 +196,10 @@ Panel {
     if (selectedIndex >= actions.length) selectedIndex = Math.max(0, actions.length - 1)
     // If an action is hidden while its confirmation is open, drop the pending action.
     if (pendingAction && actions.indexOf(pendingAction) < 0) pendingAction = null
+  }
+
+  onConfirmActionsChanged: {
+    if (pendingAction && confirmActions.indexOf(pendingAction.key) < 0) pendingAction = null
   }
 
   onOpenedChanged: {
@@ -233,10 +255,10 @@ Panel {
     }
   }
 
-  // The confirmation accepts Enter only after this short delay, and never on auto-repeat.
+  // The confirmation accepts Enter only after this delay, and never on auto-repeat.
   Timer {
     id: armTimer
-    interval: 300
+    interval: root.confirmArmDelay
     onTriggered: root.confirmArmed = true
   }
 

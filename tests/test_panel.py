@@ -221,6 +221,29 @@ class Confirmation(unittest.TestCase):
         self.assertIn("armTimer.restart()", QML)
 
 
+class ConfirmationConfig(unittest.TestCase):
+    def test_confirm_accepts_true_false_or_action_list(self):
+        self.assertIn('setting("confirm", true)', QML)
+        self.assertIn("if (value === false) return []", QML)
+        self.assertIn("if (Array.isArray(value)) {", QML)
+        self.assertIn(
+            "return allActions.filter(function(a) { return a.confirm }).map(function(a) { return a.key })",
+            QML)
+        self.assertIn("if (root.confirmActions.indexOf(action.key) >= 0) {", QML)
+        self.assertNotIn("confirmDestructive", QML)
+
+    def test_pending_confirmation_closes_when_action_no_longer_confirmed(self):
+        self.assertIn("onConfirmActionsChanged", QML)
+        self.assertIn(
+            "if (pendingAction && confirmActions.indexOf(pendingAction.key) < 0) pendingAction = null",
+            QML)
+
+    def test_arm_delay_defaults_clamps_and_drives_timer(self):
+        self.assertIn('setting("armDelayMs", 300)', QML)
+        self.assertIn("Math.min(5000, Math.round(value))", QML)
+        self.assertIn("interval: root.confirmArmDelay", QML)
+
+
 class Availability(unittest.TestCase):
     def test_hidden_until_probe_done(self):
         self.assertIn("property bool probeDone: false", QML)
@@ -296,6 +319,8 @@ class DisabledActions(unittest.TestCase):
         self.assertIn(
             """omarchy bar set blackcode.power-menu disabledActions '["hibernate", "shutdown"]' --json""",
             readme)
+        self.assertIn("""omarchy bar set blackcode.power-menu confirm '["shutdown"]' --json""", readme)
+        self.assertIn("omarchy bar set blackcode.power-menu armDelayMs 500 --json", readme)
 
 
 class HintsAndAccessibility(unittest.TestCase):
