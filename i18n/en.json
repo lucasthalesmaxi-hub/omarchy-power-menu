@@ -1,7 +1,8 @@
 {
   "panel.title": "Power",
   "panel.uptime": "UP %1",
-  "panel.shortcuts": "↑↓ move · Enter select · 1-6 actions · Esc close",
+  "panel.shortcuts": "↑↓ move · Enter select · %1 actions · Esc close",
+  "panel.shortcutsNone": "↑↓ move · Enter select · Esc close",
   "panel.accessible": "Power menu: lock, logout, suspend, hibernate, reboot or shut down.",
   "uptime.day": { "one": "%1 day", "other": "%1 days" },
   "uptime.hour": { "one": "%1 hour", "other": "%1 hours" },

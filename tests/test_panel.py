@@ -532,11 +532,165 @@ class DisabledActions(unittest.TestCase):
         self.assertIn("""omarchy bar set blackcode.power-menu confirm '["shutdown"]' --json""", readme)
         self.assertIn("omarchy bar set blackcode.power-menu armDelayMs 500 --json", readme)
         self.assertIn("omarchy bar set blackcode.power-menu probeTimeoutMs 1500 --json", readme)
+        self.assertIn("omarchy bar set blackcode.power-menu customActions", readme)
+        self.assertIn("Security note:", readme)
+
+
+class CustomActions(unittest.TestCase):
+    def test_parse_custom_actions_matrix(self):
+        parse_fn = extract_qml_function("parseCustomActions")
+        js = f"""
+        const reserved = ["lock", "logout", "suspend", "hibernate", "reboot", "shutdown"];
+        {parse_fn}
+        const bad = [
+          null, "str", [], {{}},
+          {{ key: "lock", label: "Override", command: "true" }},
+          {{ key: "  SHUTDOWN ", label: "Override", command: "true" }},
+          {{ key: "bad key!", label: "Bad Key", command: "true" }},
+          {{ key: "", label: "Empty Key", command: "true" }},
+          {{ key: "a".repeat(33), label: "Long Key", command: "true" }},
+          {{ key: "ok1", label: "   ", command: "true" }},
+          {{ key: "ok2", label: "X".repeat(65), command: "true" }},
+          {{ key: "ok3", label: "No cmd", command: "   " }},
+          {{ key: "ok4", label: "Long cmd", command: "a".repeat(1025) }},
+          {{ key: "  Bios  ", label: "  BIOS / UEFI  ", icon: "󰍛", command: "  systemctl reboot --firmware-setup  ", confirm: true }},
+          {{ key: "bios", label: "Duplicate", command: "true" }},
+          {{ key: "screen-off", label: "Screen Off", icon: "TOO_LONG_ICON_TEXT", command: "hyprctl dispatch dpms off" }},
+          {{ key: "third_action", label: "Third", command: "echo hi", confirm: "yes" }},
+          {{ key: "fourth", label: "Overflow", command: "echo never" }}
+        ];
+        console.log(JSON.stringify({{
+          nonArray: parseCustomActions("nope", reserved),
+          parsed: parseCustomActions(bad, reserved)
+        }}));
+        """
+        out = run_js(js)
+        self.assertEqual(out["nonArray"], [])
+        self.assertEqual(out["parsed"], [
+            {
+                "key": "bios",
+                "number": 7,
+                "icon": "󰍛",
+                "label": "BIOS / UEFI",
+                "command": "systemctl reboot --firmware-setup",
+                "confirm": True,
+                "custom": True,
+            },
+            {
+                "key": "screen-off",
+                "number": 8,
+                "icon": "󰆍",
+                "label": "Screen Off",
+                "command": "hyprctl dispatch dpms off",
+                "confirm": False,
+                "custom": True,
+            },
+            {
+                "key": "third_action",
+                "number": 9,
+                "icon": "󰆍",
+                "label": "Third",
+                "command": "echo hi",
+                "confirm": False,
+                "custom": True,
+            },
+        ])
+
+    def test_custom_actions_integrate_with_confirm_and_disabled(self):
+        norm_fn = extract_qml_function("normalizeActionKeys")
+        parse_fn = extract_qml_function("parseCustomActions")
+        confirm_body = extract_property_block("confirmActions")
+        js = f"""
+        let _settings = {{}};
+        function setting(k, d) {{ return Object.prototype.hasOwnProperty.call(_settings, k) ? _settings[k] : d; }}
+        {norm_fn}
+        {parse_fn}
+        const builtinActions = [
+          {{ key: "lock", number: 1, confirm: false }},
+          {{ key: "logout", number: 2, confirm: true }},
+          {{ key: "suspend", number: 3, confirm: false }},
+          {{ key: "hibernate", number: 4, confirm: false }},
+          {{ key: "reboot", number: 5, confirm: true }},
+          {{ key: "shutdown", number: 6, confirm: true }}
+        ];
+        const reserved = builtinActions.map(a => a.key);
+        const custom = parseCustomActions([
+          {{ key: "bios", label: "BIOS", command: "true", confirm: true }},
+          {{ key: "dpms", label: "DPMS", command: "true", confirm: false }}
+        ], reserved);
+        const allActions = builtinActions.concat(custom);
+        const getConfirm = () => {confirm_body};
+        _settings = {{ confirm: true, disabledActions: ["dpms", "hibernate"] }};
+        const defaultConfirm = getConfirm();
+        const disabled = normalizeActionKeys(setting("disabledActions", []));
+        const visible = allActions.filter(a => disabled.indexOf(a.key) < 0).map(a => a.key);
+        _settings = {{ confirm: ["dpms"] }};
+        const customListConfirm = getConfirm();
+        console.log(JSON.stringify({{ defaultConfirm, visible, customListConfirm }}));
+        """
+        out = run_js(js)
+        self.assertEqual(out["defaultConfirm"], ["logout", "reboot", "shutdown", "bios"])
+        self.assertNotIn("dpms", out["visible"])
+        self.assertIn("bios", out["visible"])
+        self.assertEqual(out["customListConfirm"], ["dpms"])
+
+    def test_dynamic_shortcut_range_hint(self):
+        range_fn = extract_qml_function("actionRangeText")
+        js = f"""
+        {range_fn}
+        console.log(JSON.stringify([
+          actionRangeText([]),
+          actionRangeText([{{ number: 1 }}]),
+          actionRangeText([{{ number: 1 }}, {{ number: 2 }}, {{ number: 5 }}, {{ number: 6 }}]),
+          actionRangeText([{{ number: 1 }}, {{ number: 2 }}, {{ number: 7 }}, {{ number: 8 }}]),
+          actionRangeText([{{ number: 1 }}, {{ number: 6 }}, {{ number: 9 }}]),
+          actionRangeText([{{ number: 0 }}, {{ number: 10 }}])
+        ]));
+        """
+        self.assertEqual(run_js(js), ["", "1", "1-6", "1-8", "1-9", ""])
+
+    def test_all_qml_text_elements_are_plain_text(self):
+        # Every Text { ... } block in Panel.qml must declare textFormat: Text.PlainText
+        # so untrusted custom action labels/icons or markup-shaped input cannot render rich text.
+        matches = list(re.finditer(r"\bText\s*\{", QML))
+        self.assertGreater(len(matches), 0)
+        for m in matches:
+            idx = m.end()
+            depth = 1
+            while idx < len(QML) and depth > 0:
+                if QML[idx] == "{":
+                    depth += 1
+                elif QML[idx] == "}":
+                    depth -= 1
+                idx += 1
+            block = QML[m.start():idx]
+            self.assertIn("textFormat: Text.PlainText", block, block)
+
+    def test_markup_shaped_custom_label_is_safe_in_failure_notice(self):
+        expr = function_expr("withFailureNotice")
+        with open(os.path.join(ROOT, "i18n", "en.json"), encoding="utf-8") as f:
+            catalogs = {"en": json.load(f)}
+        markup_label = '<img src="https://example.invalid/tracker"> $(touch /tmp/nope)'
+        cmd = eval("(" + expr + ")", {"__builtins__": {}}, {
+            "action": SimpleNamespace(command="false", label=markup_label),
+            "strings": Strings(catalogs),
+            "Util": SimpleNamespace(shellQuote=shlex.quote),
+        })
+        with tempfile.TemporaryDirectory() as d:
+            marker = os.path.join(d, "notify")
+            write_stub(d, "notify-send", 'for a in "$@"; do printf "%s\\0" "$a"; done > "$MARKER"')
+            env = dict(os.environ, PATH=d + ":/usr/bin:/bin", MARKER=marker)
+            res = subprocess.run(["/bin/bash", "-c", cmd], env=env, timeout=10)
+            self.assertEqual(res.returncode, 0)
+            with open(marker, encoding="utf-8") as f:
+                args = f.read().split("\0")[:-1]
+            self.assertEqual(args, ["-u", "critical", "Power menu", markup_label + " failed"])
 
 
 class HintsAndAccessibility(unittest.TestCase):
     def test_shortcut_hint_is_rendered_and_centered(self):
-        self.assertIn('text: strings.t("panel.shortcuts")', QML)
+        self.assertIn('strings.t("panel.shortcuts").arg(root.shortcutRange)', QML)
+        self.assertIn('strings.t("panel.shortcutsNone")', QML)
         self.assertIn("horizontalAlignment: Text.AlignHCenter", QML)
         self.assertIn("wrapMode: Text.WordWrap", QML)
 
@@ -568,6 +722,9 @@ class Manifest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "LICENSE")))
         self.assertIn('moduleName: "blackcode.power-menu"', QML)
         self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+$")
+        # PM-304: Omarchy 4.6.3 schemaVersion 1 does not support a bar-widget settings form schema.
+        for unsupported in ("settingsSchema", "configSchema", "options"):
+            self.assertNotIn(unsupported, manifest)
 
 
 class Release(unittest.TestCase):
@@ -619,7 +776,8 @@ class Translations(unittest.TestCase):
                 QML, rf'key: "{action}".*?label: strings\.t\("action\.{action}"\)')
         self.assertIn('strings.t("confirm.message").arg(root.pendingAction.label)', QML)
         self.assertIn('strings.t("confirm.fallback")', QML)
-        self.assertIn('strings.t("panel.shortcuts")', QML)
+        self.assertIn('strings.t("panel.shortcuts").arg(root.shortcutRange)', QML)
+        self.assertIn('strings.t("panel.shortcutsNone")', QML)
         self.assertIn('strings.t("panel.accessible")', QML)
         self.assertIn('strings.t("action.shortcut").arg(row.modelData.number)', QML)
 

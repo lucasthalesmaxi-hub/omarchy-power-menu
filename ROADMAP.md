@@ -104,7 +104,7 @@ navigate by keyboard, check the shortcut hint and confirm dialog behavior.
 |---|---|---|---|
 | [v1.3.0](#milestone-v130--foundation) | Foundation | Done | Repeatable releases, maintenance docs, contribution workflow |
 | [v1.3.1](#milestone-v131--operational-robustness) | Operational robustness | Done | Harden lock fallback, probe timeout, uptime refresh, settings validation |
-| [v1.4.0](#milestone-v140--safe-personalization) | Safe personalization | Backlog | Custom actions, dynamic shortcut hint, settings schema discovery |
+| [v1.4.0](#milestone-v140--safe-personalization) | Safe personalization | Done | Custom actions, dynamic shortcut hint, settings schema discovery |
 | [v1.5.0](#milestone-v150--polish-i18n-accessibility) | Polish, i18n, accessibility | Backlog | UI toggles, extra locales, accessibility/RTL audit, visual checklist |
 | [v2.0.0](#milestone-v200--extensibility-evaluate-demand) | Extensibility | Icebox | Evaluate extension API, headless render tests, packaging (only with demand) |
 
@@ -185,34 +185,34 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 
 **Goal:** let users adapt the menu without losing predictability or safety.
 
-- [ ] **PM-301 — Design and implement `customActions`**
+- [x] **PM-301 — Design and implement `customActions`**
   - Add `customActions` in the widget entry in `shell.json`: array of up to 3 objects
     `{ "key", "label", "icon", "command", "confirm" }`, using number keys 7–9.
   - Reject reserved/duplicate keys and invalid entries; normalize types.
   - Keep built-in actions 1–6 untouched and in fixed order.
   - Acceptance: schema/behavior documented and tested; invalid config cannot inject duplicate rows.
 
-- [ ] **PM-302 — Integrate custom actions with existing safety features**
+- [x] **PM-302 — Integrate custom actions with existing safety features**
   - Make `disabledActions` and `confirm` work with custom action keys.
   - Use the same failure-notice wrapper and quoting (`notify-send` on failure).
   - Ensure row labels/icons are rendered as plain text (no markup injection).
   - Acceptance: stub tests cover success, failure notification quoting, confirmation, disabling and
     keyboard/mouse activation for custom actions; README includes security notes.
 
-- [ ] **PM-303 — Dynamic shortcut hint for custom actions**
+- [x] **PM-303 — Dynamic shortcut hint for custom actions**
   - Update the keyboard hint/footer to reflect the visible action range (e.g. `1-8 actions`) and
     handle hidden/custom actions gracefully.
   - Acceptance: tests for default 1–6, hidden actions, and custom actions 7–9; no broken wrap in
     narrow panel widths.
 
-- [ ] **PM-304 — Settings schema / plugin-manager UI discovery**
-  - Investigate whether the current Omarchy plugin manifest supports a settings schema/form for
-    `bar-widget` plugins.
-  - If supported, expose settings with safe defaults; otherwise document findings and keep using
-    `omarchy bar set`.
-  - Acceptance: documented decision with tested manifest validation.
+- [x] **PM-304 — Settings schema / plugin-manager UI discovery**
+  - Investigated `/usr/share/omarchy/shell/services/PluginRegistry.qml` and
+    `/usr/share/omarchy/bin/omarchy-plugin-validate` on Omarchy `4.6.3-1`: `schemaVersion: 1`
+    supports no settings form schema for `bar-widget` plugins.
+  - Decision: keep `omarchy bar set` as the supported config interface and document this in
+    `README.md`; keep `manifest.json` free of unsupported schema keys.
 
-- [ ] **PM-305 — Custom action docs and tests**
+- [x] **PM-305 — Custom action docs and tests**
   - Add README examples for `customActions`, including confirmation and failure handling.
   - Cover all new keys in `i18n/en.json` and `i18n/pt-BR.json` where applicable.
   - Acceptance: README examples tested by existing docs tests; JSON catalogs valid.
@@ -312,3 +312,4 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 | 2026-12-26 | Pipeline starts with release automation/foundation (v1.3.0), then operational robustness (v1.3.1), before custom actions (v1.4.0). |
 | 2026-12-26 | v1.3.0 shipped: tag-driven Release workflow (with official Omarchy validator pinned to v4.6.3 + SHA-256), README compatibility matrix (4.5/4.6 supported, 4.7 pending), `CONTRIBUTING.md`, issue/PR templates, labels `safety`/`i18n`/`docs`/`release`; `upstream` remote is fetch-only. |
 | 2026-12-26 | v1.3.1 shipped: lock verification fallback (PM-201), configurable `probeTimeoutMs` (PM-202), live uptime refresh while open (PM-203), shared `normalizeActionKeys` + edge-case matrix (PM-204), monotonic probe run guard + concurrency/stale-result regression tests (PM-205). |
+| 2026-12-26 | v1.4.0 shipped: `customActions` up to 3 entries on keys 7–9 with validation & safety integration (PM-301/302), dynamic shortcut hint range (PM-303), Omarchy 4.6.3 manifest schema discovery keeping `omarchy bar set` (PM-304), docs & regression tests including markup-shaped input (PM-305). |

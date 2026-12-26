@@ -1,7 +1,8 @@
 {
   "panel.title": "Energia",
   "panel.uptime": "ATIVO HÁ %1",
-  "panel.shortcuts": "↑↓ navegar · Enter escolher · 1-6 ações · Esc fechar",
+  "panel.shortcuts": "↑↓ navegar · Enter escolher · %1 ações · Esc fechar",
+  "panel.shortcutsNone": "↑↓ navegar · Enter escolher · Esc fechar",
   "panel.accessible": "Menu de energia: bloquear, sair, suspender, hibernar, reiniciar ou desligar.",
   "uptime.day": { "one": "%1 dia", "other": "%1 dias" },
   "uptime.hour": { "one": "%1 hora", "other": "%1 horas" },

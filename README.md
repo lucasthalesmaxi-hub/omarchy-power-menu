@@ -35,7 +35,8 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
   or Hibernate leaves its number unused instead of renumbering the rows. A
   number key runs the action at once, or opens the confirmation for the three
   above.
-- Any action can be hidden with the `disabledActions` setting (see Settings); hidden actions leave their number unused.
+- Any action (built-in or custom) can be hidden with the `disabledActions` setting (see Settings); hidden actions leave their number unused.
+- Up to 3 opt-in custom actions can be added with `customActions`, assigned fixed keys `7`–`9` (see Settings). The footer shortcut hint updates dynamically to reflect the visible action range (for example `1-6`, `1-8` or `1-9`).
 - The button allows only one instance on the bar.
 
 ## Compatibility
@@ -64,6 +65,15 @@ numbers 1–6 and existing setting names remain unchanged.
   fork policy.
 - Releases are automated: pushing a `v*` tag runs all gates and publishes the GitHub Release with
   notes extracted from this README.
+
+## What's new in 1.4.0
+
+Added safe personalization while keeping built-in actions 1–6 fixed and backwards compatible:
+
+- **`customActions` (keys 7–9):** define up to 3 extra actions (`key`, `label`, `icon`, `command`, `confirm`). Reserved built-in keys, duplicates and malformed entries are rejected.
+- **Full safety integration:** custom actions work with `disabledActions`, `confirm` (defaulting to each action's own `confirm` boolean), `withFailureNotice` quoting, keyboard/mouse activation and `Text.PlainText` rendering (no markup interpretation).
+- **Dynamic shortcut hint:** the footer hint now adapts to the visible action range (e.g. `1-6`, `1-8`, `1-9`) and falls back gracefully when all actions are hidden.
+- **Settings schema discovery:** Omarchy 4.6.3's `schemaVersion: 1` manifest does not support a settings form schema for `bar-widget` plugins; configuration stays on `omarchy bar set`.
 
 ## What's new in 1.3.1
 
@@ -212,6 +222,33 @@ To restore every action, set it back to an empty list:
 ```bash
 omarchy bar set blackcode.power-menu disabledActions '[]' --json
 ```
+
+`customActions` (default `[]`) adds up to 3 extra actions assigned fixed number
+keys `7`–`9`. Each entry is an object with `key`, `label`, `command`, optional
+`icon` (defaults to `󰆍`), and optional `confirm` (defaults to `false`). Keys
+must match `[a-z0-9][a-z0-9_-]*` (max 32 chars), cannot duplicate another custom
+key or reuse a built-in key (`lock`, `logout`, `suspend`, `hibernate`, `reboot`,
+`shutdown`), `label` is capped at 64 chars, `icon` at 8 chars and `command` at
+1024 chars. Invalid entries are dropped:
+
+```bash
+omarchy bar set blackcode.power-menu customActions '[{"key":"firmware","label":"BIOS / UEFI","icon":"󰍛","command":"systemctl reboot --firmware-setup","confirm":true}]' --json
+```
+
+Custom actions share the same safeguards as built-in actions: they work with
+`disabledActions` and `confirm`, run detached with the `notify-send` failure
+wrapper and argument quoting, and render `label` and `icon` as `Text.PlainText`
+so markup-shaped text is never interpreted.
+
+> **Security note:** custom `command` strings run as your user when you activate
+> them. Only add commands you trust, and set `"confirm": true` on destructive
+> actions.
+
+> **Settings UI note:** as of Omarchy `4.6.3-1`, `PluginRegistry.qml` and
+> `omarchy-plugin-validate` only recognize `schemaVersion: 1` metadata
+> (`id`, `name`, `version`, `kinds`, `entryPoints`, and `barWidget` display
+> fields) and do not expose a settings form schema for `bar-widget` plugins.
+> Keep using `omarchy bar set blackcode.power-menu ...` to configure options.
 
 ## License
 

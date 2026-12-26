@@ -18,13 +18,15 @@ Panel {
   }
 
   // Settings (shell.json → bar layout entry):
-  //   "confirm": false|true|[...]   actions that ask for confirmation (true = logout/reboot/shutdown)
+  //   "confirm": false|true|[...]   actions that ask for confirmation (true = logout/reboot/shutdown + custom confirm:true)
   //   "armDelayMs": 300             delay before Enter confirms (0-5000 ms)
   //   "probeTimeoutMs": 2000        timeout for each availability helper (300-10000 ms)
   //   "pinned": false               let the button sit anywhere instead of the far right
-  //   "disabledActions": [...]      hide actions by key (lock, logout, suspend, hibernate, reboot, shutdown)
+  //   "disabledActions": [...]      hide actions by key (lock, logout, suspend, hibernate, reboot, shutdown, or custom keys)
+  //   "customActions": [...]        up to 3 extra actions assigned fixed keys 7-9: { key, label, icon, command, confirm }
   readonly property bool pinned: setting("pinned", true) !== false
   readonly property var disabledActions: normalizeActionKeys(setting("disabledActions", []))
+  readonly property var customActions: parseCustomActions(setting("customActions", []), reservedActionKeys)
   readonly property int confirmArmDelay: {
     const value = setting("armDelayMs", 300)
     if (typeof value !== "number" || !isFinite(value)) return 300
@@ -50,6 +52,52 @@ Panel {
     return normalized
   }
 
+  // Up to 3 opt-in custom actions assigned fixed numbers 7-9. Reserved built-in
+  // keys, duplicates, non-objects and invalid/empty fields are dropped.
+  function parseCustomActions(value, reservedKeys) {
+    if (!Array.isArray(value)) return []
+    const reserved = Array.isArray(reservedKeys) ? reservedKeys : []
+    const seen = []
+    const parsed = []
+    for (let i = 0; i < value.length && parsed.length < 3; i++) {
+      const item = value[i]
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue
+      if (typeof item.key !== "string" || typeof item.label !== "string" || typeof item.command !== "string") continue
+      const key = item.key.trim().toLowerCase()
+      if (key === "" || key.length > 32 || !/^[a-z0-9][a-z0-9_-]*$/.test(key)) continue
+      if (reserved.indexOf(key) >= 0 || seen.indexOf(key) >= 0) continue
+      const label = item.label.trim()
+      const command = item.command.trim()
+      if (label === "" || label.length > 64 || command === "" || command.length > 1024) continue
+      const rawIcon = typeof item.icon === "string" ? item.icon.trim() : ""
+      const icon = rawIcon !== "" && rawIcon.length <= 8 ? rawIcon : "󰆍"
+      seen.push(key)
+      parsed.push({
+        key: key,
+        number: 7 + parsed.length,
+        icon: icon,
+        label: label,
+        command: command,
+        confirm: item.confirm === true,
+        custom: true
+      })
+    }
+    return parsed
+  }
+
+  // Visible action range for the footer hint (e.g. "1-6", "1-8", "1", or "").
+  function actionRangeText(list) {
+    if (!Array.isArray(list) || list.length === 0) return ""
+    const nums = list
+      .map(function(a) { return a && typeof a.number === "number" ? a.number : -1 })
+      .filter(function(n) { return n >= 1 && n <= 9 })
+      .sort(function(a, b) { return a - b })
+    if (nums.length === 0) return ""
+    const first = nums[0]
+    const last = nums[nums.length - 1]
+    return first === last ? String(first) : (first + "-" + last)
+  }
+
   // Omarchy 4.5 replaced omarchy-system-logout/reboot/shutdown with `omarchy system <action>`
   // (lock kept its name). Use the old command when it exists, the new one otherwise, so the
   // buttons work on both.
@@ -68,7 +116,7 @@ Panel {
   readonly property string lockCommand: "( omarchy-system-lock || exit 1; command -v omarchy-shell >/dev/null 2>&1 || exit 0; for i in $(seq 20); do s=$(omarchy-shell lock isLocked 2>/dev/null) || s=; case \"$s\" in true) exit 0;; false) : ;; *) exit 0;; esac; sleep 0.15; done; exit 1 )"
 
   // Same commands and availability checks as the built-in Omarchy menu.
-  readonly property var allActions: [
+  readonly property var builtinActions: [
     { key: "lock",      number: 1, icon: "󰌾",  label: strings.t("action.lock"),      command: lockCommand,                confirm: false },
     { key: "logout",    number: 2, icon: "󰍃", label: strings.t("action.logout"),    command: systemCommand("logout"),   confirm: true },
     { key: "suspend",   number: 3, icon: "󰒲", label: strings.t("action.suspend"),   command: "systemctl suspend",       confirm: false },
@@ -76,6 +124,9 @@ Panel {
     { key: "reboot",    number: 5, icon: "󰜉", label: strings.t("action.reboot"),    command: systemCommand("reboot"),   confirm: true },
     { key: "shutdown",  number: 6, icon: "󰐥", label: strings.t("action.shutdown"),  command: systemCommand("shutdown"), confirm: true }
   ]
+  readonly property var reservedActionKeys: builtinActions.map(function(a) { return a.key })
+  readonly property var allActions: builtinActions.concat(customActions)
+  readonly property string shortcutRange: actionRangeText(actions)
 
   // `confirm` accepts true (the three destructive defaults), false (none) or
   // an array of action keys to require confirmation for ([] for none).
@@ -494,7 +545,7 @@ Panel {
               required property var modelData
               required property int index
 
-              readonly property bool destructive: modelData.confirm
+              readonly property bool destructive: root.confirmActions.indexOf(modelData.key) >= 0
 
               width: parent.width
               height: Math.max(rowIcon.implicitHeight, rowLabel.implicitHeight) + Style.space(14)
@@ -565,7 +616,7 @@ Panel {
         Text {
           textFormat: Text.PlainText
           visible: text !== ""
-          text: strings.t("panel.shortcuts")
+          text: root.shortcutRange !== "" ? strings.t("panel.shortcuts").arg(root.shortcutRange) : strings.t("panel.shortcutsNone")
           color: Qt.darker(root.fg, 1.8)
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
