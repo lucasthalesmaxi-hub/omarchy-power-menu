@@ -52,14 +52,14 @@ A failed action now raises a desktop notification, the confirm dialog gets keybo
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/blackcodesh/omarchy-power-menu.git --enable
+omarchy plugin add https://github.com/lucasthalesmaxi-hub/omarchy-power-menu.git --enable
 ```
 
 That's all. The button lands at the far right edge of the bar and stays there:
 widgets you add later go to its left. No settings to edit. To put it somewhere
 else, turn pinning off first (see Settings) and then use `omarchy bar move`.
 
-Also listed in the Omarchy plugin marketplace (https://plugins.omarchy.org): search for **Power Menu**.
+This is the maintained fork of Power Menu: the original upstream repository is no longer available.
 
 ## If an action fails
 
