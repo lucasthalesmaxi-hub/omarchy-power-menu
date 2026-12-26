@@ -66,7 +66,7 @@ That's all. The button lands at the far right edge of the bar and stays there:
 widgets you add later go to its left. No settings to edit. To put it somewhere
 else, turn pinning off first (see Settings) and then use `omarchy bar move`.
 
-This is the maintained fork of Power Menu: the original upstream repository is no longer available.
+This is a maintained fork of [Power Menu](https://github.com/cdelcollado/omarchy-power-menu). It includes upstream's Omarchy 4.5 fix (`omarchy system logout|reboot|shutdown`) and keeps the older-command fallback, so it works on older Omarchy releases too.
 
 ## If an action fails
 
