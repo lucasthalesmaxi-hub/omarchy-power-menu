@@ -13,8 +13,8 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 | 5 | Reboot    | `omarchy system reboot`   |
 | 6 | Shutdown  | `omarchy system shutdown` |
 
-- **Suspend** is hidden when you've turned suspend off in Omarchy.
-- **Hibernate** only shows when hibernation is set up (`omarchy-hibernation-available`).
+- **Suspend** is hidden when you've turned suspend off in Omarchy (`omarchy-toggle-enabled suspend-off`) or system sleep is disabled (`omarchy-sleep-disabled`).
+- **Hibernate** only shows when hibernation is set up (`omarchy-hibernation-available`) and system sleep is enabled.
 - Both stay hidden (and cannot be picked, not even by number key) until the availability check has finished; it re-runs every time the menu opens.
 - **Logout**, **Reboot** and **Shutdown** ask for confirmation first. In the
   dialog, `Left`/`Right`/`Tab` switch buttons, `Enter` picks the highlighted
@@ -24,13 +24,20 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 - Keyboard: the first arrow, `j`/`k` or `Enter` press only shows the cursor.
   After that, arrows or `j`/`k` move, `Enter` selects and `Esc` closes.
   `Tab` switches to the next bar panel.
-- The number keys pick a row directly (`1` is the first row shown). Hidden rows
-  are not counted, so the numbers shift when Suspend or Hibernate is hidden. A
+- The number keys pick an action directly by its fixed number (`1` Lock, `2`
+  Logout, `3` Suspend, `4` Hibernate, `5` Reboot, `6` Shutdown). Hiding Suspend
+  or Hibernate leaves its number unused instead of renumbering the rows. A
   number key runs the action at once, or opens the confirmation for the three
   above.
 - The button allows only one instance on the bar.
 
-**Compatibility:** works with Omarchy 4.5 (checked on 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on a 4.5 bar; static and stubbed-shell tests: `python3 -B tests/test_panel.py`).
+**Compatibility:** works with Omarchy 4.5 and 4.6 (checked on 4.6.3 and 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on the bar; static and stubbed-shell tests: `python3 -B tests/test_panel.py`).
+
+## What's new in 1.2.3
+
+The icon now follows the active theme's accent color instead of using a baked-in gradient.
+Suspend and Hibernate match the built-in Omarchy menu: both are hidden while system sleep is disabled (`omarchy-sleep-disabled`), and Hibernate still requires hibernation to be set up.
+Action numbers are fixed (1 Lock, 2 Logout, 3 Suspend, 4 Hibernate, 5 Reboot, 6 Shutdown), so hiding Suspend or Hibernate no longer renumbers the rows. Number keys accept only a single digit 1-9.
 
 ## What's new in 1.2.2
 

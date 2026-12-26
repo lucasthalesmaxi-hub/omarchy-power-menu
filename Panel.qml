@@ -40,12 +40,12 @@ Panel {
 
   // Same commands and availability checks as the built-in Omarchy menu.
   readonly property var allActions: [
-    { key: "lock",      icon: "󰌾",  label: strings.t("action.lock"),      command: lockCommand,                confirm: false },
-    { key: "logout",    icon: "󰍃", label: strings.t("action.logout"),    command: systemCommand("logout"),   confirm: true },
-    { key: "suspend",   icon: "󰒲", label: strings.t("action.suspend"),   command: "systemctl suspend",       confirm: false },
-    { key: "hibernate", icon: "󰤁", label: strings.t("action.hibernate"), command: "systemctl hibernate",     confirm: false },
-    { key: "reboot",    icon: "󰜉", label: strings.t("action.reboot"),    command: systemCommand("reboot"),   confirm: true },
-    { key: "shutdown",  icon: "󰐥", label: strings.t("action.shutdown"),  command: systemCommand("shutdown"), confirm: true }
+    { key: "lock",      number: 1, icon: "󰌾",  label: strings.t("action.lock"),      command: lockCommand,                confirm: false },
+    { key: "logout",    number: 2, icon: "󰍃", label: strings.t("action.logout"),    command: systemCommand("logout"),   confirm: true },
+    { key: "suspend",   number: 3, icon: "󰒲", label: strings.t("action.suspend"),   command: "systemctl suspend",       confirm: false },
+    { key: "hibernate", number: 4, icon: "󰤁", label: strings.t("action.hibernate"), command: "systemctl hibernate",     confirm: false },
+    { key: "reboot",    number: 5, icon: "󰜉", label: strings.t("action.reboot"),    command: systemCommand("reboot"),   confirm: true },
+    { key: "shutdown",  number: 6, icon: "󰐥", label: strings.t("action.shutdown"),  command: systemCommand("shutdown"), confirm: true }
   ]
 
   // Suspend and Hibernate stay hidden (so unselectable) until the probe below has answered.
@@ -153,6 +153,13 @@ Panel {
       + Util.shellQuote(strings.t("notify.failed").arg(action.label)) + "; }"
   }
 
+  function actionByNumber(n) {
+    for (let i = 0; i < root.actions.length; i++) {
+      if (root.actions[i].number === n) return root.actions[i]
+    }
+    return null
+  }
+
   function moveCursor(dy) {
     if (root.actions.length === 0) return
     root.selectedIndex = (root.selectedIndex + dy + root.actions.length) % root.actions.length
@@ -187,8 +194,9 @@ Panel {
   Process {
     id: probe
     command: ["bash", "-c",
-      "s=1; command -v omarchy-toggle-enabled >/dev/null && omarchy-toggle-enabled suspend-off && s=0; " +
-      "h=0; command -v omarchy-hibernation-available >/dev/null && omarchy-hibernation-available && h=1; " +
+      "d=0; command -v omarchy-sleep-disabled >/dev/null && omarchy-sleep-disabled && d=1; " +
+      "s=1; [ \"$d\" = 1 ] && s=0; command -v omarchy-toggle-enabled >/dev/null && omarchy-toggle-enabled suspend-off && s=0; " +
+      "h=0; [ \"$d\" = 0 ] && command -v omarchy-hibernation-available >/dev/null && omarchy-hibernation-available && h=1; " +
       "echo \"$s $h\"; awk '{print int($1)}' /proc/uptime 2>/dev/null"]
     onExited: function(exitCode, exitStatus) {
       if (root.reprobe) {
@@ -305,12 +313,12 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
-        const n = parseInt(t)
-        if (n >= 1 && n <= root.actions.length) {
-          root.selectedIndex = n - 1
-          root.cursorActive = true
-          root.trigger(root.actions[n - 1])
-        }
+        if (!/^[1-9]$/.test(t)) return
+        const action = root.actionByNumber(parseInt(t, 10))
+        if (!action) return
+        root.selectedIndex = root.actions.indexOf(action)
+        root.cursorActive = true
+        root.trigger(action)
       }
 
       Column {
@@ -420,7 +428,7 @@ Panel {
                 anchors.right: parent.right
                 anchors.rightMargin: Style.space(10)
                 anchors.verticalCenter: parent.verticalCenter
-                text: String(row.index + 1)
+                text: String(row.modelData.number)
                 color: Qt.darker(root.fg, 1.8)
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption

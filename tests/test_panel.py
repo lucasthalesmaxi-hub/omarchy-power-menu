@@ -75,6 +75,33 @@ class Availability(unittest.TestCase):
     def test_trigger_rejects_hidden_actions(self):
         self.assertIn("root.actions.indexOf(action) < 0", QML)
 
+    def test_sleep_disabled_hides_suspend_and_hibernate(self):
+        self.assertIn('d=0; command -v omarchy-sleep-disabled', QML)
+        self.assertIn('"s=1; [ \\"$d\\" = 1 ] && s=0;', QML)
+        self.assertIn('"h=0; [ \\"$d\\" = 0 ] && command -v omarchy-hibernation-available', QML)
+
+
+class KeyboardNumbers(unittest.TestCase):
+    def test_numbers_are_fixed_to_actions(self):
+        for key, number in (("lock", 1), ("logout", 2), ("suspend", 3),
+                            ("hibernate", 4), ("reboot", 5), ("shutdown", 6)):
+            self.assertRegex(QML, rf'key: "{key}",\s+number: {number},')
+        self.assertIn("text: String(row.modelData.number)", QML)
+        self.assertNotIn("String(row.index + 1)", QML)
+
+    def test_number_keys_only_accept_single_digit(self):
+        self.assertIn("if (!/^[1-9]$/.test(t)) return", QML)
+        self.assertIn("root.actionByNumber(parseInt(t, 10))", QML)
+
+
+class Release(unittest.TestCase):
+    def test_manifest_version_is_documented(self):
+        with open(os.path.join(ROOT, "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn("## What's new in " + manifest["version"], readme)
+
 
 
 class Translations(unittest.TestCase):
