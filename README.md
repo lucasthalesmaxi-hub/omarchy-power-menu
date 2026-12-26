@@ -15,7 +15,7 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 
 - **Suspend** is hidden when you've turned suspend off in Omarchy (`omarchy-toggle-enabled suspend-off`) or system sleep is disabled (`omarchy-sleep-disabled`).
 - **Hibernate** only shows when hibernation is set up (`omarchy-hibernation-available`) and system sleep is enabled.
-- Both stay hidden (and cannot be picked, not even by number key) until the availability check has finished; it re-runs every time the menu opens.
+- Both stay hidden (and cannot be picked, not even by number key) on the first open, or after a failed check, until the availability check has finished. Once a check has succeeded its cached answer shows immediately and the check re-runs in the background every time the menu opens, so the rows don't pop in after it opens. Each helper is bounded by `timeout 2`, so a hung command cannot keep them hidden forever.
 - **Logout**, **Reboot** and **Shutdown** ask for confirmation first. In the
   dialog, `Left`/`Right`/`Tab` switch buttons, `Enter` picks the highlighted
   one (Cancel is highlighted by default, so the action needs a deliberate move)
@@ -36,6 +36,10 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 - The button allows only one instance on the bar.
 
 **Compatibility:** works with Omarchy 4.5 and 4.6 (checked on 4.6.3 and 4.5.0-3: manifest validation, every Omarchy component, command and bar interface it uses, and a live run on the bar; static, stubbed-shell and generated-command tests: `python3 -B tests/test_panel.py`).
+
+## What's new in 1.2.6
+
+The availability probe is now resilient: each helper check is bounded by `timeout 2`, so a hanging `omarchy-sleep-disabled`, `omarchy-toggle-enabled` or `omarchy-hibernation-available` can no longer keep Suspend and Hibernate hidden forever. The last known availability is cached and shown immediately while the probe re-runs in the background on every open, avoiding the rows popping into the open menu; a failed probe still falls back to hiding them.
 
 ## What's new in 1.2.5
 

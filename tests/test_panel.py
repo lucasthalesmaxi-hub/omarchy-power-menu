@@ -3,7 +3,7 @@
 Run: python3 -B tests/test_panel.py   (never locks, suspends or reboots: every
 command runs against stub omarchy-* / systemctl / notify-send scripts on PATH.)
 """
-import json, os, re, shlex, stat, subprocess, sys, tempfile, unittest
+import json, os, re, shlex, stat, subprocess, sys, tempfile, time, unittest
 from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -118,7 +118,8 @@ def run_probe(extra_env=None):
     with tempfile.TemporaryDirectory() as d:
         write_stub(d, "omarchy-sleep-disabled", 'exit "${STUB_SLEEP_DISABLED:-1}"')
         write_stub(d, "omarchy-toggle-enabled", 'exit "${STUB_SUSPEND_OFF:-1}"')
-        write_stub(d, "omarchy-hibernation-available", 'exit "${STUB_HIBERNATE:-0}"')
+        write_stub(d, "omarchy-hibernation-available",
+                   'if [ "${STUB_HANG:-0}" = 1 ]; then sleep 30; fi; exit "${STUB_HIBERNATE:-0}"')
         env = dict(os.environ, PATH=d + ":/usr/bin:/bin")
         env.update(extra_env or {})
         result = subprocess.run(probe_command(), env=env, capture_output=True,
@@ -147,6 +148,13 @@ class ProbeBehavior(unittest.TestCase):
     def test_hibernation_unavailable_hides_only_hibernate(self):
         code, flags, _ = run_probe({"STUB_HIBERNATE": "1"})
         self.assertEqual((code, flags), (0, ["1", "0"]))
+
+    def test_hung_helper_times_out(self):
+        started = time.monotonic()
+        code, flags, _ = run_probe({"STUB_HANG": "1"})
+        elapsed = time.monotonic() - started
+        self.assertEqual((code, flags), (0, ["1", "0"]))
+        self.assertLess(elapsed, 5)
 
 
 class Template(str):
@@ -220,8 +228,20 @@ class Availability(unittest.TestCase):
         self.assertIn("probeDone && hibernateAvailable", QML)
         self.assertIn("property bool suspendAvailable: false", QML)
 
-    def test_probe_reset_on_each_open(self):
-        self.assertRegex(QML, r"function refresh\(\) \{\s*probeDone = false")
+    def test_probe_uses_cached_answer_while_rechecking(self):
+        start = QML.index("function refresh() {")
+        body = QML[start:QML.index("\n  }", start)]
+        self.assertNotIn("probeDone = false", body)
+        self.assertIn("probe.running = true", body)
+        # onOpenedChanged calls refresh() so each open still re-checks.
+        opened = QML.index("onOpenedChanged:")
+        self.assertIn("refresh()", QML[opened:opened + 120])
+
+    def test_each_availability_helper_has_a_timeout(self):
+        self.assertEqual(QML.count("timeout 2 omarchy-"), 3)
+        for helper in ("omarchy-sleep-disabled", "omarchy-toggle-enabled",
+                       "omarchy-hibernation-available"):
+            self.assertIn("timeout 2 " + helper, QML)
 
     def test_trigger_rejects_hidden_actions(self):
         self.assertIn("root.actions.indexOf(action) < 0", QML)

@@ -56,7 +56,8 @@ Panel {
     { key: "shutdown",  number: 6, icon: "󰐥", label: strings.t("action.shutdown"),  command: systemCommand("shutdown"), confirm: true }
   ]
 
-  // Suspend and Hibernate stay hidden (so unselectable) until the probe below has answered.
+  // Suspend and Hibernate stay hidden (so unselectable) until the first successful
+  // probe; a cached answer from the previous probe stays visible while it re-runs.
   property bool probeDone: false
   property bool reprobe: false
   property bool suspendAvailable: false
@@ -133,7 +134,6 @@ Panel {
   }
 
   function refresh() {
-    probeDone = false
     if (probe.running) reprobe = true   // an in-flight probe may predate a settings change
     else probe.running = true
   }
@@ -207,9 +207,9 @@ Panel {
   Process {
     id: probe
     command: ["bash", "-c",
-      "d=0; command -v omarchy-sleep-disabled >/dev/null && omarchy-sleep-disabled && d=1; " +
-      "s=1; [ \"$d\" = 1 ] && s=0; command -v omarchy-toggle-enabled >/dev/null && omarchy-toggle-enabled suspend-off && s=0; " +
-      "h=0; [ \"$d\" = 0 ] && command -v omarchy-hibernation-available >/dev/null && omarchy-hibernation-available && h=1; " +
+      "d=0; command -v omarchy-sleep-disabled >/dev/null && timeout 2 omarchy-sleep-disabled && d=1; " +
+      "s=1; [ \"$d\" = 1 ] && s=0; command -v omarchy-toggle-enabled >/dev/null && timeout 2 omarchy-toggle-enabled suspend-off && s=0; " +
+      "h=0; [ \"$d\" = 0 ] && command -v omarchy-hibernation-available >/dev/null && timeout 2 omarchy-hibernation-available && h=1; " +
       "echo \"$s $h\"; awk '{print int($1)}' /proc/uptime 2>/dev/null"]
     onExited: function(exitCode, exitStatus) {
       if (root.reprobe) {
