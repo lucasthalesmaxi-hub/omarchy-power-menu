@@ -95,10 +95,11 @@ Use these labels on issues and pull requests:
 - `lucasthalesmaxi-hub/omarchy-power-menu` is the maintained fork and canonical source for
   installs, issues and releases. Install instructions point here only.
 - `cdelcollado/omarchy-power-menu` is dormant (last upstream push 2026-11-05) and kept as a passive
-  reference. The local `upstream` remote is fetch-only (`git remote set-url --push upstream
-  DISABLED`):
+  reference. Keep the local `upstream` remote fetch-only:
 
   ```bash
+  git remote add upstream https://github.com/cdelcollado/omarchy-power-menu.git
+  git remote set-url --push upstream DISABLED
   git fetch upstream
   git log --oneline upstream/main
   ```

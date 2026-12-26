@@ -461,6 +461,17 @@ class ReleaseAutomation(unittest.TestCase):
                           workflow, name)
             self.assertIn("sha256sum -c -", workflow, name)
 
+    def test_actions_use_node24_releases(self):
+        # Actions on Node 20 emit deprecation annotations on GitHub runners.
+        for name in ("tests.yml", "release.yml"):
+            with open(os.path.join(ROOT, ".github", "workflows", name),
+                      encoding="utf-8") as f:
+                workflow = f.read()
+            self.assertIn("actions/checkout@v7", workflow, name)
+            self.assertIn("actions/setup-python@v7", workflow, name)
+            self.assertNotIn("actions/checkout@v4", workflow, name)
+            self.assertNotIn("actions/setup-python@v5", workflow, name)
+
     def test_readme_notes_are_extracted_up_to_next_section(self):
         notes = release_notes_module()
         readme = ("# Title\n\n## What's new in 1.3.0\n\nFirst line.\nSecond line.\n\n"

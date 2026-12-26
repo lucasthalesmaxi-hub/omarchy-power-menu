@@ -21,7 +21,7 @@ each other.
 | Features | Availability probe with timeout/cache, per-action confirmation, safe Enter guard, failure notifications, keyboard navigation, shortcut hint, accessibility labels |
 | i18n | `en`, `pt-BR` |
 | Docs | `README.md`, `ROADMAP.md`, `CONTRIBUTING.md`, issue/PR templates |
-| Tests | `python3 -B tests/test_panel.py` — 47 tests, static + generated-command/stub behavior + release metadata |
+| Tests | `python3 -B tests/test_panel.py` — 48 tests, static + generated-command/stub behavior + release metadata |
 | CI | GitHub Actions: manifest/JSON validation, `qmllint Panel.qml`, `omarchy plugin validate`, test suite, release metadata check |
 | Releases | `v1.2.4` … `v1.3.0` (Latest: `v1.3.0`), published automatically by the Release workflow from tags |
 | Compatibility | Omarchy 4.5 and 4.6 supported; 4.7 pending verification (upstream `4.7.0` milestone still open) |
