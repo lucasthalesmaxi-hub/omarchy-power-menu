@@ -15,7 +15,8 @@ A power button for the Omarchy bar. Click it to open a popup with the system upt
 
 - **Suspend** is hidden when you've turned suspend off in Omarchy (`omarchy-toggle-enabled suspend-off`) or system sleep is disabled (`omarchy-sleep-disabled`).
 - **Hibernate** only shows when hibernation is set up (`omarchy-hibernation-available`) and system sleep is enabled.
-- Both stay hidden (and cannot be picked, not even by number key) on the first open, or after a failed check, until the availability check has finished. Once a check has succeeded its cached answer shows immediately and the check re-runs in the background every time the menu opens, so the rows don't pop in after it opens. Each helper is bounded by `timeout 2`, so a hung command cannot keep them hidden forever.
+- Both stay hidden (and cannot be picked, not even by number key) on the first open, or after a failed check, until the availability check has finished. Once a check has succeeded its cached answer shows immediately and the check re-runs in the background every time the menu opens, so the rows don't pop in after it opens. Each helper is bounded by `probeTimeoutMs` (default `2000` ms, clamped to `300-10000`), so a hung command cannot keep them hidden forever.
+- While the menu stays open, the uptime label refreshes every 60 seconds; the timer stops as soon as the menu closes, so nothing runs in the background.
 - **Logout**, **Reboot** and **Shutdown** ask for confirmation by default (the
   `confirm` setting can require confirmation for any action, or turn it off).
   In the dialog, `Left`/`Right`/`Tab` switch buttons, `Enter` picks the
@@ -63,6 +64,15 @@ numbers 1–6 and existing setting names remain unchanged.
   fork policy.
 - Releases are automated: pushing a `v*` tag runs all gates and publishes the GitHub Release with
   notes extracted from this README.
+
+## What's new in 1.3.1
+
+Hardened operational edge cases:
+
+- **Lock verification fallback:** if `omarchy-shell lock isLocked` is unavailable, exits non-zero or returns an unexpected answer, Lock trusts `omarchy-system-lock`'s exit status instead of always reporting failure. When the query works, it still polls for `"true"` for about 3 seconds and fails if the screen never locks.
+- **Configurable `probeTimeoutMs`:** availability helpers now use `probeTimeoutMs` (default `2000`, clamped to 300-10000 ms; non-numeric values fall back to `2000`).
+- **Live uptime refresh:** the header uptime updates every 60 seconds while the panel is open and stops its timer on close.
+- **Safer settings normalization & probe concurrency:** action key lists (`confirm`, `disabledActions`) now share one normalizer that trims, lower-cases, de-duplicates and ignores empty/non-string entries. Stale probe output can no longer overwrite a newer run, and a failed re-probe clears cached availability safely.
 
 ## What's new in 1.3.0
 
@@ -177,6 +187,15 @@ accept a fresh Enter immediately:
 
 ```bash
 omarchy bar set blackcode.power-menu armDelayMs 500 --json
+```
+
+`probeTimeoutMs` (default `2000`, clamped to 300-10000) is how long each
+availability helper (`omarchy-sleep-disabled`, `omarchy-toggle-enabled`,
+`omarchy-hibernation-available`) may run before being timed out. Non-numeric,
+`NaN` or infinite values fall back to `2000`:
+
+```bash
+omarchy bar set blackcode.power-menu probeTimeoutMs 1500 --json
 ```
 
 `disabledActions` (default `[]`) hides actions from the menu. Valid keys are

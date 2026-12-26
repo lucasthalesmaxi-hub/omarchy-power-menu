@@ -20,20 +20,34 @@ Panel {
   // Settings (shell.json → bar layout entry):
   //   "confirm": false|true|[...]   actions that ask for confirmation (true = logout/reboot/shutdown)
   //   "armDelayMs": 300             delay before Enter confirms (0-5000 ms)
+  //   "probeTimeoutMs": 2000        timeout for each availability helper (300-10000 ms)
   //   "pinned": false               let the button sit anywhere instead of the far right
   //   "disabledActions": [...]      hide actions by key (lock, logout, suspend, hibernate, reboot, shutdown)
   readonly property bool pinned: setting("pinned", true) !== false
-  readonly property var disabledActions: {
-    const value = setting("disabledActions", [])
-    if (!Array.isArray(value)) return []
-    return value
-      .filter(function(key) { return typeof key === "string" })
-      .map(function(key) { return key.trim().toLowerCase() })
-  }
+  readonly property var disabledActions: normalizeActionKeys(setting("disabledActions", []))
   readonly property int confirmArmDelay: {
     const value = setting("armDelayMs", 300)
     if (typeof value !== "number" || !isFinite(value)) return 300
     return Math.max(0, Math.min(5000, Math.round(value)))
+  }
+  readonly property int probeTimeoutMs: {
+    const value = setting("probeTimeoutMs", 2000)
+    if (typeof value !== "number" || !isFinite(value)) return 2000
+    return Math.max(300, Math.min(10000, Math.round(value)))
+  }
+  readonly property string probeTimeoutSec: String(root.probeTimeoutMs / 1000)
+
+  // Keys are trimmed, lower-cased, de-duplicated and empty/non-string entries dropped.
+  function normalizeActionKeys(value) {
+    if (!Array.isArray(value)) return []
+    const normalized = []
+    value.forEach(function(item) {
+      if (typeof item !== "string") return
+      const key = item.trim().toLowerCase()
+      if (key === "" || normalized.indexOf(key) >= 0) return
+      normalized.push(key)
+    })
+    return normalized
   }
 
   // Omarchy 4.5 replaced omarchy-system-logout/reboot/shutdown with `omarchy system <action>`
@@ -45,11 +59,13 @@ Panel {
   }
 
   // omarchy-system-lock returns success even when the lock IPC to the shell failed (it
-  // discards the reply and carries on with its cleanup), so a zero exit proves nothing.
-  // Run it, then ask the shell for the real state (`omarchy-shell lock isLocked` is a
-  // read-only query) and fail unless it reports "true" within about 3 seconds. A subshell
-  // keeps `exit` from skipping the failure notification.
-  readonly property string lockCommand: "( omarchy-system-lock || exit 1; for i in $(seq 20); do [ \"$(omarchy-shell lock isLocked 2>/dev/null)\" = true ] && exit 0; sleep 0.15; done; exit 1 )"
+  // discards the reply and carries on with its cleanup), so when the shell can answer,
+  // run it and ask for the real state (`omarchy-shell lock isLocked`, a read-only query):
+  // fail unless it reports "true" within about 3 seconds. If the query command is
+  // missing, exits non-zero or gives an unexpected answer, trust omarchy-system-lock's
+  // exit status instead of always failing. A subshell keeps `exit` from skipping the
+  // failure notification.
+  readonly property string lockCommand: "( omarchy-system-lock || exit 1; command -v omarchy-shell >/dev/null 2>&1 || exit 0; for i in $(seq 20); do s=$(omarchy-shell lock isLocked 2>/dev/null) || s=; case \"$s\" in true) exit 0;; false) : ;; *) exit 0;; esac; sleep 0.15; done; exit 1 )"
 
   // Same commands and availability checks as the built-in Omarchy menu.
   readonly property var allActions: [
@@ -66,11 +82,7 @@ Panel {
   readonly property var confirmActions: {
     const value = setting("confirm", true)
     if (value === false) return []
-    if (Array.isArray(value)) {
-      return value
-        .filter(function(key) { return typeof key === "string" })
-        .map(function(key) { return key.trim().toLowerCase() })
-    }
+    if (Array.isArray(value)) return normalizeActionKeys(value)
     return allActions.filter(function(a) { return a.confirm }).map(function(a) { return a.key })
   }
 
@@ -78,6 +90,9 @@ Panel {
   // probe; a cached answer from the previous probe stays visible while it re-runs.
   property bool probeDone: false
   property bool reprobe: false
+  property bool staleProbe: false
+  property int probeRunId: 0
+  property int lastHandledProbeRunId: 0
   property bool suspendAvailable: false
   property bool hibernateAvailable: false
   property int uptimeSeconds: -1
@@ -152,8 +167,38 @@ Panel {
   }
 
   function refresh() {
-    if (probe.running) reprobe = true   // an in-flight probe may predate a settings change
-    else probe.running = true
+    if (probe.running) {
+      reprobe = true   // an in-flight probe may predate a settings change
+      staleProbe = true
+    } else {
+      startProbe()
+    }
+  }
+
+  function startProbe() {
+    probeRunId += 1
+    staleProbe = false
+    probe.running = true
+  }
+
+  function applyProbeOutput(rawText, exitCode, runId) {
+    if (reprobe || staleProbe || runId <= lastHandledProbeRunId) return
+    lastHandledProbeRunId = runId
+    if (exitCode !== 0) {
+      suspendAvailable = false
+      hibernateAvailable = false
+      uptimeSeconds = -1
+      probeDone = false
+      return
+    }
+    const lines = String(rawText || "").trim().split("\n")
+    const flags = (lines[0] || "").split(" ")
+    const ok = flags.length === 2 && /^[01]$/.test(flags[0]) && /^[01]$/.test(flags[1])
+    suspendAvailable = ok && flags[0] === "1"
+    hibernateAvailable = ok && flags[1] === "1"
+    const parsedSeconds = parseInt(lines[1] || "", 10)
+    uptimeSeconds = !isNaN(parsedSeconds) && parsedSeconds >= 0 ? parsedSeconds : -1
+    probeDone = ok
   }
 
   function trigger(action) {
@@ -202,6 +247,8 @@ Panel {
     if (pendingAction && confirmActions.indexOf(pendingAction.key) < 0) pendingAction = null
   }
 
+  onProbeTimeoutMsChanged: refresh()
+
   onOpenedChanged: {
     if (opened) {
       refresh()
@@ -229,30 +276,49 @@ Panel {
   Process {
     id: probe
     command: ["bash", "-c",
-      "d=0; command -v omarchy-sleep-disabled >/dev/null && timeout 2 omarchy-sleep-disabled && d=1; " +
-      "s=1; [ \"$d\" = 1 ] && s=0; command -v omarchy-toggle-enabled >/dev/null && timeout 2 omarchy-toggle-enabled suspend-off && s=0; " +
-      "h=0; [ \"$d\" = 0 ] && command -v omarchy-hibernation-available >/dev/null && timeout 2 omarchy-hibernation-available && h=1; " +
-      "echo \"$s $h\"; awk '{print int($1)}' /proc/uptime 2>/dev/null"]
+      "t=" + root.probeTimeoutSec + "; " +
+      "d=0; command -v omarchy-sleep-disabled >/dev/null && timeout \"$t\" omarchy-sleep-disabled && d=1; " +
+      "s=1; [ \"$d\" = 1 ] && s=0; command -v omarchy-toggle-enabled >/dev/null && timeout \"$t\" omarchy-toggle-enabled suspend-off && s=0; " +
+      "h=0; [ \"$d\" = 0 ] && command -v omarchy-hibernation-available >/dev/null && timeout \"$t\" omarchy-hibernation-available && h=1; " +
+      "echo \"$s $h\"; awk '{print int($1)}' /proc/uptime 2>/dev/null || true"]
     onExited: function(exitCode, exitStatus) {
       if (root.reprobe) {
         root.reprobe = false
-        probe.running = true
+        root.startProbe()
+      } else {
+        if (exitCode !== 0 && !root.staleProbe && root.lastHandledProbeRunId < root.probeRunId) {
+          root.applyProbeOutput("", exitCode, root.probeRunId)
+        }
+        root.staleProbe = false
       }
     }
     stdout: StdioCollector {
       waitForEnd: true
+      onStreamFinished: root.applyProbeOutput(text, 0, root.probeRunId)
+    }
+  }
+
+  // Refresh only the uptime label while the panel stays open. The timer binding stops
+  // it on close, so no background timer runs while the panel is hidden.
+  Process {
+    id: uptimeProbe
+    command: ["awk", "{print int($1)}", "/proc/uptime"]
+    stdout: StdioCollector {
+      waitForEnd: true
       onStreamFinished: {
-        if (root.reprobe) return   // stale; the rerun in onExited will answer
-        const lines = text.trim().split("\n")
-        const flags = (lines[0] || "").split(" ")
-        const ok = flags.length === 2 && /^[01]$/.test(flags[0]) && /^[01]$/.test(flags[1])
-        root.suspendAvailable = ok && flags[0] === "1"
-        root.hibernateAvailable = ok && flags[1] === "1"
-        const parsedSeconds = parseInt(lines[1] || "", 10)
-        root.uptimeSeconds = !isNaN(parsedSeconds) && parsedSeconds >= 0 ? parsedSeconds : -1
-        root.probeDone = ok
+        if (!root.opened) return
+        const parsedSeconds = parseInt(text.trim(), 10)
+        if (!isNaN(parsedSeconds) && parsedSeconds >= 0) root.uptimeSeconds = parsedSeconds
       }
     }
+  }
+
+  Timer {
+    id: uptimeTimer
+    interval: 60000
+    repeat: true
+    running: root.opened
+    onTriggered: if (!uptimeProbe.running) uptimeProbe.running = true
   }
 
   // The confirmation accepts Enter only after this delay, and never on auto-repeat.

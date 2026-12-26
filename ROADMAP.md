@@ -103,7 +103,7 @@ navigate by keyboard, check the shortcut hint and confirm dialog behavior.
 | Milestone | Theme | Status | Goal |
 |---|---|---|---|
 | [v1.3.0](#milestone-v130--foundation) | Foundation | Done | Repeatable releases, maintenance docs, contribution workflow |
-| [v1.3.1](#milestone-v131--operational-robustness) | Operational robustness | Backlog | Harden lock fallback, probe timeout, uptime refresh, settings validation |
+| [v1.3.1](#milestone-v131--operational-robustness) | Operational robustness | Done | Harden lock fallback, probe timeout, uptime refresh, settings validation |
 | [v1.4.0](#milestone-v140--safe-personalization) | Safe personalization | Backlog | Custom actions, dynamic shortcut hint, settings schema discovery |
 | [v1.5.0](#milestone-v150--polish-i18n-accessibility) | Polish, i18n, accessibility | Backlog | UI toggles, extra locales, accessibility/RTL audit, visual checklist |
 | [v2.0.0](#milestone-v200--extensibility-evaluate-demand) | Extensibility | Icebox | Evaluate extension API, headless render tests, packaging (only with demand) |
@@ -147,7 +147,7 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 
 **Goal:** remove fragile edge cases in lock verification, availability probing, uptime and settings.
 
-- [ ] **PM-201 — Lock verification fallback**
+- [x] **PM-201 — Lock verification fallback**
   - If `omarchy-shell lock isLocked` is unavailable or fails to answer, fall back to trusting the
     `omarchy-system-lock` exit status instead of always reporting failure.
   - Keep the real-lock-state check when available and the ~3 second bounded wait.
@@ -155,7 +155,7 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
   - Acceptance: lock succeeds on systems without the query command; failure still notifies when the
     lock command itself fails.
 
-- [ ] **PM-202 — Configurable probe timeout (`probeTimeoutMs`)**
+- [x] **PM-202 — Configurable probe timeout (`probeTimeoutMs`)**
   - Add setting `probeTimeoutMs` (default `2000`, clamped to a safe range, e.g. 300–10000 ms).
   - Apply it to the three availability helpers (`omarchy-sleep-disabled`,
     `omarchy-toggle-enabled`, `omarchy-hibernation-available`).
@@ -163,19 +163,19 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
   - Acceptance: tests prove a hung helper times out within the configured bound and invalid values
     are handled safely; README documents the setting.
 
-- [ ] **PM-203 — Live uptime refresh while open**
+- [x] **PM-203 — Live uptime refresh while open**
   - Refresh the uptime label periodically (e.g. every 60 s) while the panel is open; stop the timer
     when closed.
   - Keep the existing probe cache and display behavior unchanged.
   - Acceptance: timer lifecycle covered by static tests; no background timer runs while closed.
 
-- [ ] **PM-204 — Settings normalization and edge-case tests**
+- [x] **PM-204 — Settings normalization and edge-case tests**
   - Audit `confirm`, `disabledActions`, `armDelayMs` parsing for wrong JSON types, mixed case,
     whitespace and empty arrays.
   - Ensure invalid entries are ignored consistently and pending confirmation handling remains safe.
   - Acceptance: test matrix for each setting type and malformed input.
 
-- [ ] **PM-205 — Probe concurrency and stale-result regression tests**
+- [x] **PM-205 — Probe concurrency and stale-result regression tests**
   - Cover rapid open/close/reopen while a probe is in flight, overlapping settings changes, and a
     failed re-probe after a previous cached success.
   - Acceptance: stale output cannot overwrite a newer result; failed probe still hides
@@ -311,3 +311,4 @@ Recommended execution order: **v1.3.0 → v1.3.1 → v1.4.0 → v1.5.0 → evalu
 | 2026-12-26 | Keep plugin ID `blackcode.power-menu`; maintained fork is canonical; upstream kept read-only as reference. |
 | 2026-12-26 | Pipeline starts with release automation/foundation (v1.3.0), then operational robustness (v1.3.1), before custom actions (v1.4.0). |
 | 2026-12-26 | v1.3.0 shipped: tag-driven Release workflow (with official Omarchy validator pinned to v4.6.3 + SHA-256), README compatibility matrix (4.5/4.6 supported, 4.7 pending), `CONTRIBUTING.md`, issue/PR templates, labels `safety`/`i18n`/`docs`/`release`; `upstream` remote is fetch-only. |
+| 2026-12-26 | v1.3.1 shipped: lock verification fallback (PM-201), configurable `probeTimeoutMs` (PM-202), live uptime refresh while open (PM-203), shared `normalizeActionKeys` + edge-case matrix (PM-204), monotonic probe run guard + concurrency/stale-result regression tests (PM-205). |

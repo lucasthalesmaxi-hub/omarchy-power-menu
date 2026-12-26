@@ -32,13 +32,56 @@ def function_expr(name):
     return m.group(1)
 
 
-def probe_command():
+def probe_command(timeout_sec="2"):
     m = re.search(r"id: probe\s*\n\s*command: (\[.*?\])\s*\n\s*onExited:", QML, re.S)
     assert m, "probe command not found"
-    return eval(m.group(1), {"__builtins__": {}})
+    return eval(m.group(1), {"__builtins__": {}},
+                {"root": SimpleNamespace(probeTimeoutSec=str(timeout_sec))})
 
 
-def run_lock(lock_exit, state_replies):
+def extract_qml_function(name):
+    """Extract a QML function definition `function <name>(...) { ... }` by brace depth."""
+    m = re.search(r"function\s+" + re.escape(name) + r"\s*\([^)]*\)\s*\{", QML)
+    assert m, f"function {name} not found"
+    start = m.start()
+    idx = m.end()
+    depth = 1
+    while idx < len(QML) and depth > 0:
+        ch = QML[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        idx += 1
+    assert depth == 0, f"unbalanced braces in {name}"
+    return QML[start:idx]
+
+
+def extract_property_block(name):
+    """Extract `readonly property <type> <name>: { ... }` expression body."""
+    m = re.search(r"readonly\s+property\s+\w+\s+" + re.escape(name) + r":\s*\{", QML)
+    assert m, f"property {name} not found"
+    start = m.end() - 1
+    idx = m.end()
+    depth = 1
+    while idx < len(QML) and depth > 0:
+        ch = QML[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        idx += 1
+    assert depth == 0, f"unbalanced braces in property {name}"
+    return QML[start:idx]
+
+
+def run_js(script):
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, f"node failed:\n{result.stderr}\n{result.stdout}"
+    return json.loads(result.stdout)
+
+
+def run_lock(lock_exit, state_replies=None, shell_present=True, shell_exit=0):
     """state_replies: what `omarchy-shell lock isLocked` prints, one per call (last repeats)."""
     with tempfile.TemporaryDirectory() as d:
         def script(name, body):
@@ -47,13 +90,21 @@ def run_lock(lock_exit, state_replies):
                 f.write("#!/bin/bash\n" + body)
             os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
         script("omarchy-system-lock", "exit %d\n" % lock_exit)
-        cnt = os.path.join(d, "n")
-        replies = " ".join(state_replies)
-        script("omarchy-shell",
-               'n=$(cat %s 2>/dev/null || echo 0); r=(%s); i=$n; (( i >= ${#r[@]} )) && i=$((${#r[@]}-1)); '
-               'echo $((n+1)) > %s; echo "${r[$i]}"\n' % (cnt, replies, cnt))
-        env = dict(os.environ, PATH=d + ":" + os.environ["PATH"])
-        return subprocess.run(["bash", "-c", lock_command()], env=env, timeout=10).returncode
+        if shell_present:
+            cnt = os.path.join(d, "n")
+            replies = " ".join(shlex.quote(r) for r in (state_replies or [""]))
+            script("omarchy-shell",
+                   'n=$(cat %s 2>/dev/null || echo 0); r=(%s); i=$n; (( i >= ${#r[@]} )) && i=$((${#r[@]}-1)); '
+                   'echo $((n+1)) > %s; echo "${r[$i]}"; exit %d\n' % (cnt, replies, cnt, shell_exit))
+        # Restrict PATH to stubs plus standard bins without an installed omarchy-shell.
+        if shell_present:
+            env = dict(os.environ, PATH=d + ":" + os.environ["PATH"])
+        else:
+            for tool in ("seq", "sleep"):
+                target = subprocess.check_output(["which", tool], text=True).strip()
+                os.symlink(target, os.path.join(d, tool))
+            env = dict(os.environ, PATH=d)
+        return subprocess.run(["/bin/bash", "-c", lock_command()], env=env, timeout=10).returncode
 
 
 class LockCommand(unittest.TestCase):
@@ -63,8 +114,17 @@ class LockCommand(unittest.TestCase):
     def test_ipc_failed_zero_exit_is_failure(self):
         self.assertNotEqual(run_lock(0, ["false"]), 0)
 
-    def test_unreachable_shell_is_failure(self):
-        self.assertNotEqual(run_lock(0, [""]), 0)
+    def test_query_unavailable_missing_falls_back_to_lock_exit(self):
+        self.assertEqual(run_lock(0, shell_present=False), 0)
+        self.assertNotEqual(run_lock(1, shell_present=False), 0)
+
+    def test_query_nonzero_exit_falls_back_to_lock_exit(self):
+        self.assertEqual(run_lock(0, ["false"], shell_exit=1), 0)
+        self.assertNotEqual(run_lock(1, ["false"], shell_exit=1), 0)
+
+    def test_query_empty_or_unexpected_falls_back_to_lock_exit(self):
+        self.assertEqual(run_lock(0, [""]), 0)
+        self.assertEqual(run_lock(0, ["unknown"]), 0)
 
     def test_lock_helper_failure(self):
         self.assertNotEqual(run_lock(1, ["true"]), 0)
@@ -114,7 +174,7 @@ class SystemCommandBehavior(unittest.TestCase):
         self.assertEqual((code, called), (7, "old"))
 
 
-def run_probe(extra_env=None):
+def run_probe(extra_env=None, timeout_sec="2"):
     with tempfile.TemporaryDirectory() as d:
         write_stub(d, "omarchy-sleep-disabled", 'exit "${STUB_SLEEP_DISABLED:-1}"')
         write_stub(d, "omarchy-toggle-enabled", 'exit "${STUB_SUSPEND_OFF:-1}"')
@@ -122,7 +182,7 @@ def run_probe(extra_env=None):
                    'if [ "${STUB_HANG:-0}" = 1 ]; then sleep 30; fi; exit "${STUB_HIBERNATE:-0}"')
         env = dict(os.environ, PATH=d + ":/usr/bin:/bin")
         env.update(extra_env or {})
-        result = subprocess.run(probe_command(), env=env, capture_output=True,
+        result = subprocess.run(probe_command(timeout_sec), env=env, capture_output=True,
                                 text=True, timeout=10)
         lines = result.stdout.strip().splitlines()
         flags = lines[0].split(" ") if lines else []
@@ -155,6 +215,155 @@ class ProbeBehavior(unittest.TestCase):
         elapsed = time.monotonic() - started
         self.assertEqual((code, flags), (0, ["1", "0"]))
         self.assertLess(elapsed, 5)
+
+    def test_hung_helper_respects_configured_probe_timeout(self):
+        started = time.monotonic()
+        code, flags, _ = run_probe({"STUB_HANG": "1"}, timeout_sec="0.4")
+        elapsed = time.monotonic() - started
+        self.assertEqual((code, flags), (0, ["1", "0"]))
+        self.assertLess(elapsed, 1.5)
+
+
+class UptimeRefresh(unittest.TestCase):
+    def test_uptime_timer_runs_only_while_open(self):
+        m = re.search(r"Timer\s*\{\s*id: uptimeTimer(.*?)\n  \}", QML, re.S)
+        self.assertIsNotNone(m)
+        body = m.group(1)
+        self.assertIn("interval: 60000", body)
+        self.assertIn("repeat: true", body)
+        self.assertIn("running: root.opened", body)
+        self.assertIn("if (!uptimeProbe.running) uptimeProbe.running = true", body)
+
+    def test_uptime_probe_checks_opened_and_validates_number(self):
+        m = re.search(r"Process\s*\{\s*id: uptimeProbe(.*?)\n  \}", QML, re.S)
+        self.assertIsNotNone(m)
+        body = m.group(1)
+        self.assertIn('command: ["awk", "{print int($1)}", "/proc/uptime"]', body)
+        self.assertIn("if (!root.opened) return", body)
+        self.assertIn("!isNaN(parsedSeconds) && parsedSeconds >= 0", body)
+
+
+class SettingsNormalization(unittest.TestCase):
+    def test_normalization_matrix(self):
+        norm_fn = extract_qml_function("normalizeActionKeys")
+        arm_body = extract_property_block("confirmArmDelay")
+        probe_body = extract_property_block("probeTimeoutMs")
+        confirm_body = extract_property_block("confirmActions")
+        js = f"""
+        let _settings = {{}};
+        function setting(k, d) {{ return Object.prototype.hasOwnProperty.call(_settings, k) ? _settings[k] : d; }}
+        const allActions = [
+          {{ key: "lock", confirm: false }},
+          {{ key: "logout", confirm: true }},
+          {{ key: "suspend", confirm: false }},
+          {{ key: "hibernate", confirm: false }},
+          {{ key: "reboot", confirm: true }},
+          {{ key: "shutdown", confirm: true }}
+        ];
+        {norm_fn}
+        const getArm = () => {arm_body};
+        const getProbe = () => {probe_body};
+        const getConfirm = () => {confirm_body};
+        const getDisabled = () => normalizeActionKeys(setting("disabledActions", []));
+
+        const out = {{}};
+        out.norm = [
+          normalizeActionKeys(null),
+          normalizeActionKeys("lock"),
+          normalizeActionKeys(42),
+          normalizeActionKeys({{}}),
+          normalizeActionKeys([]),
+          normalizeActionKeys(["  LOCK ", "lock", "", "  ", 123, null, false, "Shutdown  ", "SHUTDOWN"])
+        ];
+        out.arm = [-10, 0, 250.4, 300, 9000, "500", null, NaN, Infinity, -Infinity].map(v => {{
+          _settings = {{ armDelayMs: v }}; return getArm();
+        }});
+        out.probe = [-5, 0, 100, 300, 1500.6, 20000, "1000", null, NaN, Infinity].map(v => {{
+          _settings = {{ probeTimeoutMs: v }}; return getProbe();
+        }});
+        out.confirm = [true, false, null, "shutdown", 1, [], ["  REBOOT ", 7, "", "reboot"]].map(v => {{
+          _settings = {{ confirm: v }}; return getConfirm();
+        }});
+        out.disabled = [null, "lock", [], ["  Hibernate ", "HIBERNATE", "", 9]].map(v => {{
+          _settings = {{ disabledActions: v }}; return getDisabled();
+        }});
+        console.log(JSON.stringify(out));
+        """
+        out = run_js(js)
+        self.assertEqual(out["norm"], [[], [], [], [], [], ["lock", "shutdown"]])
+        self.assertEqual(out["arm"], [0, 0, 250, 300, 5000, 300, 300, 300, 300, 300])
+        self.assertEqual(out["probe"], [300, 300, 300, 300, 1501, 10000, 2000, 2000, 2000, 2000])
+        self.assertEqual(out["confirm"], [
+            ["logout", "reboot", "shutdown"],
+            [],
+            ["logout", "reboot", "shutdown"],
+            ["logout", "reboot", "shutdown"],
+            ["logout", "reboot", "shutdown"],
+            [],
+            ["reboot"],
+        ])
+        self.assertEqual(out["disabled"], [[], [], [], ["hibernate"]])
+
+
+class ProbeConcurrency(unittest.TestCase):
+    def test_stale_output_and_failed_reprobe_regression(self):
+        refresh_fn = extract_qml_function("refresh")
+        start_fn = extract_qml_function("startProbe")
+        apply_fn = extract_qml_function("applyProbeOutput")
+        js = f"""
+        let probe = {{ running: false }};
+        let reprobe = false, staleProbe = false, probeRunId = 0, lastHandledProbeRunId = 0;
+        let probeDone = false, suspendAvailable = false, hibernateAvailable = false, uptimeSeconds = -1;
+        {refresh_fn}
+        {start_fn}
+        {apply_fn}
+        function onExited(exitCode) {{
+          probe.running = false;
+          if (reprobe) {{
+            reprobe = false;
+            startProbe();
+          }} else {{
+            if (exitCode !== 0 && !staleProbe && lastHandledProbeRunId < probeRunId) {{
+              applyProbeOutput("", exitCode, probeRunId);
+            }}
+            staleProbe = false;
+          }}
+        }}
+        const states = [];
+        // 1. Initial successful probe
+        refresh();
+        const r1 = probeRunId;
+        applyProbeOutput("1 1\\n120\\n", 0, r1);
+        onExited(0);
+        states.push({{ probeDone, suspendAvailable, hibernateAvailable, uptimeSeconds }});
+
+        // 2. Rapid close/reopen & settings change while probe #2 is in flight
+        refresh();
+        const r2 = probeRunId;
+        refresh(); // marks r2 stale and requests reprobe
+        applyProbeOutput("0 0\\n999\\n", 0, r2); // stale output must be ignored
+        states.push({{ probeDone, suspendAvailable, hibernateAvailable, uptimeSeconds, reprobe, staleProbe }});
+
+        // 3. Probe #2 exits, probe #3 starts; late stale r2 callback still ignored
+        onExited(0);
+        const r3 = probeRunId;
+        applyProbeOutput("0 0\\n888\\n", 0, r2);
+        applyProbeOutput("1 0\\n240\\n", 0, r3);
+        onExited(0);
+        states.push({{ probeDone, suspendAvailable, hibernateAvailable, uptimeSeconds }});
+
+        // 4. Failed re-probe after cached success hides Suspend & Hibernate
+        refresh();
+        onExited(1);
+        states.push({{ probeDone, suspendAvailable, hibernateAvailable, uptimeSeconds }});
+
+        console.log(JSON.stringify(states));
+        """
+        s1, s2, s3, s4 = run_js(js)
+        self.assertEqual(s1, {"probeDone": True, "suspendAvailable": True, "hibernateAvailable": True, "uptimeSeconds": 120})
+        self.assertEqual(s2, {"probeDone": True, "suspendAvailable": True, "hibernateAvailable": True, "uptimeSeconds": 120, "reprobe": True, "staleProbe": True})
+        self.assertEqual(s3, {"probeDone": True, "suspendAvailable": True, "hibernateAvailable": False, "uptimeSeconds": 240})
+        self.assertEqual(s4, {"probeDone": False, "suspendAvailable": False, "hibernateAvailable": False, "uptimeSeconds": -1})
 
 
 class Template(str):
@@ -225,7 +434,7 @@ class ConfirmationConfig(unittest.TestCase):
     def test_confirm_accepts_true_false_or_action_list(self):
         self.assertIn('setting("confirm", true)', QML)
         self.assertIn("if (value === false) return []", QML)
-        self.assertIn("if (Array.isArray(value)) {", QML)
+        self.assertIn("if (Array.isArray(value)) return normalizeActionKeys(value)", QML)
         self.assertIn(
             "return allActions.filter(function(a) { return a.confirm }).map(function(a) { return a.key })",
             QML)
@@ -253,18 +462,19 @@ class Availability(unittest.TestCase):
 
     def test_probe_uses_cached_answer_while_rechecking(self):
         start = QML.index("function refresh() {")
-        body = QML[start:QML.index("\n  }", start)]
+        body = QML[start:QML.index("\n  function applyProbeOutput", start)]
         self.assertNotIn("probeDone = false", body)
+        self.assertIn("startProbe()", body)
         self.assertIn("probe.running = true", body)
         # onOpenedChanged calls refresh() so each open still re-checks.
         opened = QML.index("onOpenedChanged:")
         self.assertIn("refresh()", QML[opened:opened + 120])
 
     def test_each_availability_helper_has_a_timeout(self):
-        self.assertEqual(QML.count("timeout 2 omarchy-"), 3)
+        self.assertEqual(QML.count('timeout \\"$t\\" omarchy-'), 3)
         for helper in ("omarchy-sleep-disabled", "omarchy-toggle-enabled",
                        "omarchy-hibernation-available"):
-            self.assertIn("timeout 2 " + helper, QML)
+            self.assertIn('timeout \\"$t\\" ' + helper, QML)
 
     def test_trigger_rejects_hidden_actions(self):
         self.assertIn("root.actions.indexOf(action) < 0", QML)
@@ -290,10 +500,10 @@ class KeyboardNumbers(unittest.TestCase):
 
 class DisabledActions(unittest.TestCase):
     def test_setting_defaults_to_empty_list_and_is_normalized(self):
-        self.assertIn('setting("disabledActions", [])', QML)
+        self.assertIn('normalizeActionKeys(setting("disabledActions", []))', QML)
         self.assertIn("Array.isArray(value)", QML)
-        self.assertIn('typeof key === "string"', QML)
-        self.assertIn("key.trim().toLowerCase()", QML)
+        self.assertIn('typeof item !== "string"', QML)
+        self.assertIn("item.trim().toLowerCase()", QML)
 
     def test_disabled_filter_runs_before_availability_checks(self):
         filter_start = QML.index("readonly property var actions:")
@@ -321,6 +531,7 @@ class DisabledActions(unittest.TestCase):
             readme)
         self.assertIn("""omarchy bar set blackcode.power-menu confirm '["shutdown"]' --json""", readme)
         self.assertIn("omarchy bar set blackcode.power-menu armDelayMs 500 --json", readme)
+        self.assertIn("omarchy bar set blackcode.power-menu probeTimeoutMs 1500 --json", readme)
 
 
 class HintsAndAccessibility(unittest.TestCase):
